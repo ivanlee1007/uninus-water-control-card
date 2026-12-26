@@ -34,6 +34,17 @@ const EDITOR_STYLE = `
 .ed-pane[hidden] { display: none; }
 .ed-pane h4 { margin: 2px 0 6px; font-size: 13px; font-weight: 700; color: var(--secondary-text-color, #6b7a8d); }
 .ed-note { margin: 2px 0 8px; font-size: 12px; color: var(--secondary-text-color, #6b7a8d); }
+/* v1.4.1: self-drawn controls — the Lovelace dialog realm does NOT
+   guarantee ha-textfield/ha-entity-picker are registered (HA registers
+   components lazily per imported module), so the editor must not depend on
+   them. Inputs are self-styled with HA theme vars; pickers use
+   ha-entity-picker ONLY when already registered, else degrade to a text
+   input for the entity id. */
+.ed-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ed-field-label { font-size: 12px; font-weight: 650; color: var(--secondary-text-color, #6b7a8d); }
+.ed-input { font: inherit; font-size: 13px; padding: 8px 10px; border: 1px solid var(--divider-color, #dce3ef); border-radius: 8px; background: var(--card-background-color, var(--panel, #fff)); color: var(--primary-text-color, #202735); min-width: 0; }
+.ed-input:focus-visible { outline: 2px solid var(--primary-color, #03a9f4); outline-offset: 1px; }
+.ed-help { font-size: 11px; color: var(--secondary-text-color, #6b7a8d); }
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px 12px; margin-bottom: 10px; }
 .ed-tank { border: 1px solid var(--divider-color, #dce3ef); border-radius: 10px; padding: 8px 10px 2px; margin-bottom: 10px; }
 .ed-tank-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
@@ -102,28 +113,60 @@ export class UninusWaterControlCardEditor extends HTMLElement {
   }
 
   _field(label, value, onValue, opts = {}) {
-    const tf = document.createElement("ha-textfield");
-    tf.label = label;
-    tf.value = value == null ? "" : String(value);
-    if (opts.type) tf.type = opts.type;
-    if (opts.helper) tf.helper = opts.helper;
-    tf.addEventListener("value-changed", (e) => {
-      onValue(e.detail && "value" in e.detail ? e.detail.value : tf.value);
-    });
-    return tf;
+    const wrap = document.createElement("label");
+    wrap.className = "ed-field";
+    const lab = document.createElement("span");
+    lab.className = "ed-field-label";
+    lab.textContent = label;
+    const inp = document.createElement("input");
+    inp.className = "ed-input";
+    inp.type = opts.type || "text";
+    inp.value = value == null ? "" : String(value);
+    inp.addEventListener("input", () => onValue(inp.value));
+    wrap.append(lab, inp);
+    if (opts.helper) {
+      const help = document.createElement("small");
+      help.className = "ed-help";
+      help.textContent = opts.helper;
+      wrap.append(help);
+    }
+    return wrap;
   }
 
   _picker(label, value, domains, onValue) {
-    const p = document.createElement("ha-entity-picker");
-    p.label = label;
-    p.includeDomains = domains;
-    p.value = value == null ? "" : String(value);
-    p.hass = this._hass;
-    p.addEventListener("value-changed", (e) => {
-      onValue(e.detail && "value" in e.detail ? e.detail.value : p.value);
-    });
-    this._pickers.push(p);
-    return p;
+    const registered =
+      typeof customElements !== "undefined" &&
+      Boolean(customElements.get("ha-entity-picker"));
+    if (registered) {
+      const p = document.createElement("ha-entity-picker");
+      p.label = label;
+      p.includeDomains = domains;
+      p.value = value == null ? "" : String(value);
+      p.hass = this._hass;
+      p.addEventListener("value-changed", (ev) => {
+        onValue(ev.detail && "value" in ev.detail ? ev.detail.value : p.value);
+      });
+      this._pickers.push(p);
+      return p;
+    }
+    // Fallback: plain text input for the entity id (honest degradation —
+    // the dialog realm may not have registered the picker component).
+    const wrap = document.createElement("label");
+    wrap.className = "ed-field";
+    const lab = document.createElement("span");
+    lab.className = "ed-field-label";
+    lab.textContent = label;
+    const inp = document.createElement("input");
+    inp.className = "ed-input";
+    inp.value = value == null ? "" : String(value);
+    inp.placeholder = domains.join("／");
+    inp.addEventListener("input", () => onValue(inp.value));
+    wrap.append(lab, inp);
+    const help = document.createElement("small");
+    help.className = "ed-help";
+    help.textContent = `Entity id（${domains.join("／")}）`;
+    wrap.append(help);
+    return wrap;
   }
 
   _setTab(id) {
