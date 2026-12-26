@@ -1,0 +1,25 @@
+{
+  "name": "uninus-water-control-card",
+  "version": "0.1.0",
+  "description": "UNiNUS greenhouse water-control Lovelace card: tank animations, level and threshold display; control logic lives in the UNiNUS greenhouse rule engine",
+  "type": "module",
+  "main": "uninus-water-control-card.js",
+  "private": true,
+  "scripts": {
+    "test": "node --test",
+    "build": "node scripts/build.mjs",
+    "check": "npm test && npm run build && node --check uninus-water-control-card.js",
+    "ci": "npm run check && git diff --check"
+  },
+  "keywords": [
+    "home-assistant",
+    "lovelace",
+    "custom-card",
+    "greenhouse",
+    "irrigation"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "esbuild": "^0.25.6"
+  }
+}
