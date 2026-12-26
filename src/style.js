@@ -13,29 +13,32 @@
 export const STYLE = `
   :host { display:block; min-width:0; }
   .shell {
-    container: water-console / inline-size; padding:14px; border-radius:16px;
+    container: water-console / inline-size; padding:16px; border-radius:18px;
     border:1px solid var(--line);
-    box-shadow:0 14px 35px rgba(20,40,55,.16);
-    --bg:#F4F6FA; --card:#FFFFFF; --ink:#202735; --muted:#8591A6; --muted-line:#6b7a8d;
-    --line:#DCE3EF; --panel:#EDF1F7; --panel-line:#E6EBF3;
-    --accent:#00AEEF; --cyan-bg:#DDF6FD; --good:#086352; --good-bg:#D9F4ED;
-    --high:#FF3038; --high-bg:#F4DCDD; --high-border:#FF7078; --low:#175a92;
-    --neutral:#5F6E82; --neutral-bg:#EDF1F7; --wait:#b45309; --wait-bg:#fbeed9;
+    box-shadow:0 1px 2px rgba(35,48,68,.06), 0 24px 60px -16px rgba(35,48,68,.16);
+    --bg:#EEF2F7; --card:#FFFFFF; --ink:#17202B; --muted:#6B7686; --muted-line:#5C6878;
+    --line:#DDE4EE; --panel:#F4F7FA; --panel-line:#E2E8F0;
+    --accent:#0288D1; --cyan-bg:#E1F5FE; --good:#0E7A5F; --good-bg:#E7F6F0;
+    --high:#C23440; --high-bg:#FDECEE; --high-border:#E08A92; --low:#1F8FE0;
+    --neutral:#5C6878; --neutral-bg:#F4F7FA; --wait:#9A6A12; --wait-bg:#FBF3E2;
+    /* v1.5.0 (design 006): cool-white glass shell ground. */
+    --shell-bg:radial-gradient(900px 420px at 85% -12%, rgba(2,136,209,.06), transparent 60%), linear-gradient(180deg,#FDFEFF,#F4F7FA);
     /* Threshold gauge bands: light derives straight from --high/--wait/--good;
        dark uses darker shades of the same hues so bands stay readable (old
        card contract). */
     --band-danger:var(--high); --band-hold:var(--wait); --band-safe:var(--good);
     --band-a:58%; --band-a2:64%;
-    background:var(--bg); color:var(--ink); font:14px/1.45 system-ui,'Microsoft JhengHei',sans-serif;
+    background:var(--shell-bg); color:var(--ink); font:14px/1.45 system-ui,'Microsoft JhengHei',sans-serif;
   }
   .shell[data-dark] {
-    box-shadow:0 14px 35px rgba(0,0,0,.45);
+    box-shadow:0 24px 60px -16px rgba(0,0,0,.5);
     --bg:#17232e; --card:#243442; --ink:#e3eff9; --muted:#b5c7d8; --muted-line:#a3b7c9;
     --line:#496173; --panel:#233648; --panel-line:#39566e;
     --accent:#15638d; --cyan-bg:#25435c; --good:#b3efdc; --good-bg:#274c47;
     --high:#ffd1ca; --high-bg:#623635; --high-border:#8c4a4a; --low:#c3deff;
     --neutral:#d2e3f0; --neutral-bg:#354859; --wait:#ffe0aa; --wait-bg:#574127;
     --band-danger:#b3564e; --band-hold:#c2913c; --band-safe:#3e9668; --band-a:62%; --band-a2:68%;
+    --shell-bg:linear-gradient(180deg,#1A2632,#17232E);
   }
   *, *::before, *::after { box-sizing:border-box; }
   [hidden] { display:none !important; }
@@ -46,7 +49,8 @@ export const STYLE = `
   .pagehead { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:4px 10px; margin-bottom:4px; }
   .pagehead .brand { font-size:10px; font-weight:800; letter-spacing:.18em; color:var(--accent); text-transform:uppercase; }
   .dim { color:var(--muted); font-size:12px; letter-spacing:0; }
-  .pill { font-size:11px; line-height:1.3; font-weight:700; padding:3px 10px; border-radius:999px;
+  .pill { font-size:10.5px; line-height:1.3; font-weight:700; padding:3px 10px; border-radius:999px;
+    border:1px solid var(--line);
     background:var(--neutral-bg); color:var(--neutral); overflow-wrap:anywhere; white-space:nowrap; }
   .pill.good { background:var(--good-bg); color:var(--good); }
   .pill.high { background:var(--high-bg); color:var(--high); }
@@ -56,47 +60,50 @@ export const STYLE = `
   .notice ul { margin:4px 0 0; padding-inline-start:18px; }
   .notice code { font-size:.92em; }
   .zone-head { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; margin:2px 2px 4px; }
-  .zone-head h2 { color:var(--ink); font-size:23px; line-height:1.2; font-weight:800; letter-spacing:-.01em; overflow-wrap:anywhere; }
+  .zone-head h2 { color:var(--ink); font-size:26px; line-height:1.2; font-weight:680; letter-spacing:-.01em; overflow-wrap:anywhere; }
   /* v1.4.0: optional subtitle under the card title. */
   .zone-titles { min-width:0; flex:1; }
   .zone-subtitle { margin:3px 0 0; font-size:12.5px; color:var(--muted); line-height:1.45; overflow-wrap:anywhere; }
   .zone-pills { display:flex; gap:6px; flex-wrap:wrap; margin-left:auto; }
   .tanks { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr)); gap:12px; margin-top:10px; }
   .tank {
-    background:var(--card); border:1px solid var(--line); border-radius:15px; padding:13px 14px 12px; min-width:0;
+    background:var(--panel); border:1px solid var(--panel-line); border-radius:14px; padding:14px 16px; min-width:0;
     display:flex; flex-direction:column;
-    box-shadow:0 1px 3px rgba(20,40,55,.06),0 8px 24px rgba(20,40,55,.035);
+    box-shadow:0 1px 3px rgba(35,48,68,.05);
   }
   .tank-top { display:flex; align-items:flex-start; gap:9px; }
-  .tank-title { min-width:0; flex:1; }
-  .tank-title .note { margin-top:2px; }
-  .tank-pills { display:flex; gap:5px; flex-wrap:wrap; justify-content:flex-end; }
-  .dropicon { width:34px; height:34px; border-radius:50%; display:grid; place-items:center; flex:none;
-    background:var(--cyan-bg); color:#08B4EE; }
-  .dropicon svg { width:17px; height:21px; }
-  .dropicon svg path { stroke:#202735; stroke-width:1.4; stroke-linejoin:round; fill:#08B4EE; }
-  .tank.refilling .dropicon { animation:drop-pulse 1.6s ease-in-out infinite, rise-flash .9s ease-out 1; }
-  @keyframes drop-pulse { 0%,100% { transform:scale(1); opacity:1; } 50% { transform:scale(.88); opacity:.8; } }
-  @keyframes rise-flash { 0% { box-shadow:0 0 0 0 rgba(8,180,238,.55); } 100% { box-shadow:0 0 0 12px rgba(8,180,238,0); } }
+  .tank-title { min-width:0; flex:1; display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; }
+  .tank-title .note { margin-top:2px; flex-basis:100%; }
+  .tank-pills { display:flex; gap:5px; flex-wrap:wrap; justify-content:flex-start; }
+}
   /* margin-top:auto pins the vessel row to the card bottom so cylinders in
      one grid row stay top-aligned even when note text wraps to different
      line counts per card (harness visual-review defect, 2026-12-26).
      padding-top keeps the rim (protrudes 6.5px above the vessel box) clear
      of multi-line note text on the tallest card in a row. */
-  .readout { display:flex; align-items:center; gap:12px; flex-wrap:nowrap; margin:auto 0 6px; padding-top:8px; }
+  /* v1.5.0 (design 006): tank = vessel column + info column. */
+  .tank-body { display:flex; gap:14px; align-items:flex-start; margin-top:10px; }
+  .tank-info { flex:1; min-width:0; display:flex; flex-direction:column; gap:9px; }
+  .vessel-col { flex:none; padding-top:2px; }
   button.reading {
     flex:1; display:block; min-width:0; text-align:start; padding:0; border:0; border-radius:5px;
-    background:transparent; cursor:pointer; font-size:29px; font-weight:800; letter-spacing:-.045em; line-height:1.05;
+    background:transparent; cursor:pointer; font-size:30px; font-weight:700; letter-spacing:-.02em; line-height:1.05;
   }
   button.reading:hover .value { text-decoration:underline; }
   button.reading:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
   .value { overflow-wrap:anywhere; }
   .reading small { font-size:12.5px; letter-spacing:0; font-weight:700; color:var(--muted); margin-left:3px; }
-  .relation { display:block; font-weight:600; letter-spacing:0; margin-top:5px; overflow-wrap:anywhere; font-size:12px; color:#5F6E82; }
-  .relation[data-tone="alarm"] { color:var(--high); font-weight:800; }
-  .relation[data-tone="limit"] { color:var(--low); }
-  .relation[data-tone="unknown"] { color:var(--wait); }
-  .switch-lines { margin-top:2px; font-size:11.5px; color:var(--muted); line-height:1.7; overflow-wrap:anywhere; }
+  /* v1.5.0: threshold relation lives in the value's own color (design 006),
+     not an appended status word. */
+  .value[data-tone="alarm"] { color:var(--high); }
+  .value[data-tone="limit"] { color:var(--wait); }
+  .value[data-tone="unknown"] { color:var(--muted); }
+  .chips { display:flex; gap:6px; flex-wrap:wrap; font-size:10.5px; color:var(--muted); }
+  .chip { border:1px solid var(--line); border-radius:6px; padding:2px 7px; background:var(--card); }
+  .switchrow { display:flex; gap:6px; flex-wrap:wrap; font-size:10.5px; color:var(--muted); }
+  .sw { border:1px solid var(--line); border-radius:6px; padding:2px 7px; background:var(--card); }
+  .sw.on { color:var(--good); border-color:color-mix(in srgb, var(--good) 35%, transparent); background:var(--good-bg); }
+  .sw.alarm { color:var(--high); border-color:color-mix(in srgb, var(--high) 35%, transparent); background:var(--high-bg); }
   /* ---- Phase 4: engine status row + per-tank badges + template dialog ---- */
   .engine-row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:6px 2px 0; }
   .engine-chips { display:inline-flex; gap:6px; flex-wrap:wrap; }
@@ -117,7 +124,7 @@ export const STYLE = `
   /* v1.2.0: mode pill lives in the zone-pills cluster (top right) and matches
      the status pills' metrics exactly — same font/padding/radius, no border;
      the colored dot carries the mode state. */
-  .mode-pill { display:inline-flex; align-items:center; gap:5px; font-size:11px; line-height:1.3; font-weight:700; padding:3px 10px; border-radius:999px; border:0; background:var(--panel); color:var(--ink); cursor:default; white-space:nowrap; }
+  .mode-pill { display:inline-flex; align-items:center; gap:5px; font-size:11px; line-height:1.3; font-weight:700; padding:3px 10px; border-radius:999px; border:1px solid var(--line); background:var(--panel); color:var(--ink); cursor:default; white-space:nowrap; }
   .mode-pill:before { content:""; width:6px; height:6px; border-radius:50%; background:var(--neutral); flex:none; }
   .mode-pill[data-mode="auto"]:before { background:var(--good); }
   .mode-pill[data-mode="manual"]:before { background:var(--accent); }
@@ -136,16 +143,13 @@ export const STYLE = `
      bordered solid-surface buttons, 44px min tap height, radius 8, icon +
      label centered; emphasis = border+text color (the fan's .selected
      pattern); armed keeps the amber pulse. */
-  .cmd-btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:44px; padding:7px 11px; min-width:0; border:1px solid var(--line); border-radius:8px; background:var(--panel); color:var(--ink); font-family:inherit; font-size:13px; font-weight:650; cursor:pointer; }
+  .cmd-btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:44px; padding:7px 11px; min-width:0; border:1px solid var(--line); border-radius:10px; background:var(--panel); color:var(--ink); font-family:inherit; font-size:13px; font-weight:650; cursor:pointer; }
   .cmd-btn:disabled { opacity:.45; cursor:not-allowed; }
   .cmd-btn:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
-  .cmd-btn .cmd-icon { width:16px; height:16px; flex:0 0 16px; }
+  .cmd-btn .cmd-icon { width:15px; height:15px; flex:0 0 15px; }
   .cmd-btn span { white-space:nowrap; }
-  .cmd-btn.cmd-start:not(:disabled) { border-color:var(--good); color:var(--good); }
-  /* dark accent (#15638d) is too dim for button text on dark cards — use the
-     same bright blue the dark dirty-pill uses. */
-  .shell[data-dark] .cmd-btn.cmd-start:not(:disabled) { border-color:#57b8e6; color:#7fd4f7; }
-  .cmd-btn.cmd-stop:not(:disabled) { border-color:var(--high); color:var(--high); }
+  .cmd-btn.cmd-start:not(:disabled) { background:var(--good-bg); border-color:color-mix(in srgb, var(--good) 45%, transparent); color:var(--good); }
+  .cmd-btn.cmd-stop:not(:disabled) { background:var(--high-bg); border-color:color-mix(in srgb, var(--high) 40%, transparent); color:var(--high); }
   .cmd-btn.armed { border-color:var(--wait); color:var(--wait); background:color-mix(in srgb, var(--wait) 12%, transparent); animation:arm-pulse 1s ease-in-out infinite; }
   @container water-console (max-width:480px) {
     .cmd-btn { padding:6px 6px; font-size:11.5px; min-height:40px; }
@@ -229,17 +233,21 @@ export const STYLE = `
      rings) < sheen reflection < rim < pour stream < threshold markers. The
      .ripple class keeps its name and animation contract. */
   .vessel { --level:0%;
-    position:relative; display:block; width:70px; height:88px; flex:none;
-    border:1.6px solid #86a9af; border-radius:50%/9px;
-    background:linear-gradient(180deg,#f8fcfc,#edf4f5);
-    box-shadow:0 4px 10px rgba(30,60,70,.14),inset 0 1px 3px rgba(255,255,255,.65); }
+    position:relative; display:block; width:58px; height:190px; flex:none;
+    border:1px solid #CFD8E3; border-radius:12px;
+    background:linear-gradient(180deg,#EEF3F8,#E2E9F1);
+    box-shadow:inset 0 2px 10px rgba(35,48,68,.16); }
+  .shell[data-dark] .vessel { border-color:#39566E;
+    background:linear-gradient(180deg,#233648,#1B2836);
+    box-shadow:inset 0 2px 10px rgba(0,0,0,.4); }
   .vclip { position:absolute; inset:0; border-radius:inherit; overflow:hidden; z-index:1; }
-  .water { --vt:#4abec6; --vm:#20a9b7; --vd:#0c768b;
+  .water { --vt:#63C8F2; --vm:#1F8FE0; --vd:#1668B8;
     position:absolute; left:0; right:0; bottom:0;
     background:linear-gradient(180deg,var(--vt),var(--vm) 42%,var(--vd));
     transition:height .7s cubic-bezier(.2,.7,.25,1); }
-  .water.full { --vt:#2bc793; --vm:#10ae7a; --vd:#087955; }
-  .water.alert { --vt:#f8878a; --vm:#ee6166; --vd:#b53642; }
+  .water.full { --vt:#4FD8A8; --vm:#23C98A; --vd:#149A68; }
+  .water.running { --vt:#4FD8A8; --vm:#23C98A; --vd:#149A68; }
+  .water.alert { --vt:#E89AA0; --vm:#C23440; --vd:#8E2731; }
   .water::before { content:''; position:absolute; inset:0; mix-blend-mode:screen; opacity:.45;
     background:radial-gradient(circle 10px at 34% 42%,rgba(255,255,255,.34),transparent 66%),
                radial-gradient(circle 8px at 68% 66%,rgba(255,255,255,.26),transparent 66%),
@@ -272,7 +280,7 @@ export const STYLE = `
      actuation shows a corresponding animation). Old card's group-trigger
      pulse, renamed to the new semantics. */
   .vessel.alarm { animation:alarm-pulse 1.2s ease-in-out infinite; }
-  .vessel.alarm .water { --vt:#f8878a; --vm:#ee6166; --vd:#b53642; }
+  .vessel.alarm .water { --vt:#E89AA0; --vm:#C23440; --vd:#8E2731; }
   .vessel.alarm .water .ripple { background:radial-gradient(ellipse at 50% 38%,#ffe3e2,var(--vt) 74%); }
   @keyframes alarm-pulse {
     0%,100% { box-shadow:0 4px 10px rgba(30,60,70,.14),inset 0 1px 3px rgba(255,255,255,.65),0 0 0 0 rgba(238,97,102,0); }
@@ -293,15 +301,9 @@ export const STYLE = `
   .sheen { position:absolute; inset:0; border-radius:inherit; z-index:3; pointer-events:none;
     background:linear-gradient(90deg,rgba(255,255,255,.5) 2%,rgba(255,255,255,.06) 16%,transparent 40%,transparent 62%,rgba(255,255,255,.05) 84%,rgba(255,255,255,.42) 98%); }
   .sheen::after { content:''; position:absolute; top:9%; bottom:12%; left:11%; width:1.8px; border-radius:2px; background:rgba(255,255,255,.65); }
-  /* Rim/surface stay inside the padding box: no horizontal overflow. */
-  .rim { position:absolute; left:0; right:0; top:-6.5px; height:14px; border-radius:50%; z-index:4; pointer-events:none;
-    border:1.6px solid #86a9af;
-    background:linear-gradient(180deg,rgba(255,255,255,.62),rgba(255,255,255,.1) 55%,rgba(140,180,188,.22));
-    transition:box-shadow .3s,border-color .3s; }
-  .vessel.running .rim { border-color:#5fc8ec; box-shadow:0 0 9px rgba(0,174,239,.65); }
-  .stream { position:absolute; top:5px; left:50%; margin-left:-1.7px; width:3.4px; z-index:5; overflow:hidden;
-    border-radius:0 0 2px 2px; opacity:0; transition:opacity .25s;
-    background:linear-gradient(180deg,#bfeefc,#39b6e8);
+  .stream { position:absolute; top:5px; left:50%; margin-left:-6px; width:12px; z-index:5; overflow:hidden;
+    border-radius:0 0 3px 3px; opacity:0; transition:opacity .25s;
+    background:color-mix(in srgb, var(--vm) 45%, transparent);
     height:calc(100% - var(--level) + 3px); max-height:calc(100% - 6px); }
   .vessel.running .stream { opacity:.95; }
   .stream::after { content:''; position:absolute; inset:0;
@@ -311,7 +313,7 @@ export const STYLE = `
   /* An empty vessel must not show a floating surface ellipse. */
   .vessel.dry .ripple { opacity:0; }
   .vessel {
-    --tick-start:6px; --stem-x:13px;
+    --tick-start:0px; --stem-x:13px;
     --low-tick:clamp(1px, var(--low-mark), 100% - 1px);
     --high-tick:clamp(1px, var(--high-mark), 100% - 1px);
     --low-badge:clamp(9px, var(--low-mark), 100% - 9px);
@@ -321,19 +323,19 @@ export const STYLE = `
     --low-badge:clamp(9px, min(var(--low-mark), (var(--low-mark) + var(--high-mark)) / 2 - 9px), 100% - 27px);
     --high-badge-min:calc(var(--low-badge) + 18px);
   }
-  .vessel .low { --ink:#a32938; --tick:var(--low-tick); --badge:var(--low-badge); }
-  .vessel .high { --ink:#086352; --tick:var(--high-tick); --badge:clamp(var(--high-badge-min), var(--high-mark), 100% - 9px); }
+  .vessel .low { --ink:#C23440; --tick:var(--low-tick); --badge:var(--low-badge); }
+  .vessel .high { --ink:#0E6F63; --tick:var(--high-tick); --badge:clamp(var(--high-badge-min), var(--high-mark), 100% - 9px); }
   .vessel-marker { position:absolute; left:var(--tick-start); width:calc(var(--stem-x) - var(--tick-start) + 1px);
     height:2px; z-index:6; color:var(--ink); border-top:2px solid; bottom:calc(var(--tick) - 1px); pointer-events:none; }
   .marker-connector { position:absolute; inset:0; z-index:6; pointer-events:none; }
   .marker-connector::before,.marker-connector::after { content:''; position:absolute; left:var(--stem-x); background:var(--ink); }
   .marker-connector::before { width:1px; bottom:min(var(--tick), var(--badge));
     height:calc(max(var(--tick), var(--badge)) - min(var(--tick), var(--badge)) + 1px); }
-  .marker-connector::after { right:50%; height:1px; bottom:var(--badge); }
-  .marker-label { position:absolute; left:50%; z-index:7; transform:translate(-50%,50%);
-    font:700 11px/16px system-ui,sans-serif; font-variant-numeric:tabular-nums; color:white; padding:0 4px;
+  .marker-connector::after { right:56%; height:1px; bottom:var(--badge); }
+  .marker-label { position:absolute; left:44%; z-index:7; transform:translate(-50%,50%);
+    font:700 10px/15px system-ui,sans-serif; font-variant-numeric:tabular-nums; color:white; padding:0 4px;
     border-radius:4px; white-space:nowrap; max-width:100%; box-sizing:border-box;
-    bottom:var(--badge); background:var(--ink); }
+    bottom:var(--badge); background:color-mix(in srgb, var(--ink) 62%, transparent); }
   /* Longer values need room for wide fallback glyphs in the narrow gauge.
      Keep the 16px line box so badge and connector placement stay calibrated. */
   .marker-label[data-value-length="6"] { font-size:10px; }
@@ -343,13 +345,12 @@ export const STYLE = `
   /* Running-state selectors are listed explicitly on purpose: .water.running::after
      and .water.running .sr outrank the plain .water::after / .sr forms, so without
      them the flow stripes and splash rings survive reduced-motion during refill. */
-  @media (prefers-reduced-motion: reduce) { .water, .ripple, .water::before, .water::after, .water.running::after, .water.running .sr, .bub, .vortex, .sr, .stream, .stream::after, .rim, .sheen, .vessel.alert, .vessel.alarm, .tank.refilling .dropicon { animation:none; transition:none; } }
+  @media (prefers-reduced-motion: reduce) { .water, .ripple, .water::before, .water::after, .water.running::after, .water.running .sr, .bub, .vortex, .sr, .stream, .stream::after, .sheen, .vessel.alert, .vessel.alarm { animation:none; transition:none; } }
   @container water-console (max-width:370px) {
     .zone-head h2 { font-size:17px; }
   }
   @container water-console (max-width:480px) {
-    .vessel { width:62px; height:66px; }
-    .rim { top:-6px; height:12px; }
+    .vessel { width:52px; height:160px; }
     .ripple { top:-5px; height:10px; }
     .vortex { width:32px; height:9px; margin:-4.5px 0 0 -16px; }
     .sr { width:8px; height:3px; margin:-1.5px 0 0 -4px; }

@@ -50,7 +50,6 @@ import {
   resolveTankView,
   scaleText,
   summarizeZone,
-  switchLabel,
   modeToggleCall,
   resolveMode,
   tankCommands,
@@ -79,8 +78,6 @@ const CMD_ICON_SVG = {
   "alarm-off": '<svg class="cmd-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>',
 };
 
-const DROP_SVG =
-  '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#08B4EE" d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>';
 
 const VERSION = typeof __CARD_VERSION__ !== "undefined" ? __CARD_VERSION__ : "dev";
 
@@ -532,14 +529,13 @@ export class UninusWaterControlCard extends HTMLElement {
     const host = element("article", "tank");
     host.dataset.tankId = tank.id;
 
+    // v1.5.0 (design 006): state pills sit inline next to the tank name;
+    // the drop icon is gone.
     const top = element("header", "tank-top");
-    const drop = element("span", "dropicon");
-    drop.innerHTML = DROP_SVG; // static constant — safe
     const titleBox = element("div", "tank-title");
     const title = element("h3");
     const note = element("p", "dim note");
     note.hidden = true;
-    titleBox.append(title, note);
     const pillWrap = element("div", "tank-pills");
     const pillRun = element("span", "pill run");
     pillRun.textContent = "補水中";
@@ -548,10 +544,9 @@ export class UninusWaterControlCard extends HTMLElement {
     pillAlarm.textContent = "告警中";
     pillAlarm.hidden = true;
     pillWrap.append(pillRun, pillAlarm);
-    top.append(drop, titleBox, pillWrap);
-    host.append(top);
+    titleBox.append(title, note, pillWrap);
+    top.append(titleBox);
 
-    const readout = element("div", "readout");
     // Glass-cylinder gauge (old proposal B). Layer order inside the vessel:
     // vclip (cylinder clip) holds water and its surface; sheen, rim and the
     // pour stream sit above the clip; threshold markers are appended after.
@@ -569,7 +564,7 @@ export class UninusWaterControlCard extends HTMLElement {
     );
     water.append(element("span", "bub b1"), element("span", "bub b2"), ripple);
     vclip.append(water);
-    vessel.append(vclip, element("span", "sheen"), element("span", "stream"), element("span", "rim"));
+    vessel.append(vclip, element("span", "sheen"), element("span", "stream"));
     const markers = ["low", "high"].map((kind) => {
       const line = element("span", `vessel-marker ${kind}`);
       line.setAttribute("aria-hidden", "true");
@@ -585,20 +580,24 @@ export class UninusWaterControlCard extends HTMLElement {
     const value = element("span", "value");
     const unit = element("small");
     unit.textContent = " m";
-    const relation = element("span", "relation");
-    reading.append(value, unit, relation);
+    reading.append(value, unit);
     reading.addEventListener("click", () => this._moreInfo(tank.level));
-    readout.append(vessel, reading);
-    host.append(readout);
 
-    const switchLines = element("p", "switch-lines");
-    host.append(switchLines);
+    // v1.5.0 (design 006): chips + switch-state row replace the old
+    // relation tail text and the switch-lines paragraph.
+    const chips = element("p", "chips");
+    const chipLevel = element("span", "chip");
+    const chipScale = element("span", "chip");
+    chips.append(chipLevel, chipScale);
+    const switchRow = element("p", "switchrow");
+    const swRefill = element("span", "sw");
+    const swAlarm = element("span", "sw");
+    switchRow.append(swRefill, swAlarm);
 
     // Phase 4: per-tank engine badge row (engine-hit info only — the water
     // animation keys off observed switch states, never off these).
     const engineLine = element("p", "engine-line");
     engineLine.hidden = true;
-    host.append(engineLine);
 
     // Phase 3: manual command row (per-tank switches; MODE is per-card).
     // Buttons are always built for bound switches; paint decides enabled /
@@ -622,17 +621,25 @@ export class UninusWaterControlCard extends HTMLElement {
       return btn;
     };
     const buttons = {
-      refillOn: mkBtn("refill-on", tank.refill_switch ? "啟動補水" : "啟動補水", "cmd-start"),
-      refillOff: mkBtn("refill-off", "停止補水", "cmd-stop"),
+      refillOn: mkBtn("refill-on", "啟動", "cmd-start"),
+      refillOff: mkBtn("refill-off", "停止", "cmd-stop"),
       alarmOff: mkBtn("alarm-off", "解除警報", "cmd-stop cmd-alarm"),
     };
     cmds.hidden = true;
-    host.append(cmds, status);
+    // v1.5.0 (design 006): vessel column + info column body.
+    const body = element("div", "tank-body");
+    const vesselCol = element("div", "vessel-col");
+    vesselCol.append(vessel);
+    const info = element("div", "tank-info");
+    info.append(top, reading, chips, switchRow, engineLine, cmds, status);
+    body.append(vesselCol, info);
+    host.append(body);
     grid.append(host);
 
     return {
       host, title, note, pillRun, pillAlarm,
-      vessel, water, markers, value, unit, relation, switchLines,
+      vessel, water, markers, value, unit,
+      chipLevel, chipScale, swRefill, swAlarm,
       cmds, buttons, status, engineLine, tank,
     };
   }
@@ -1009,14 +1016,19 @@ export class UninusWaterControlCard extends HTMLElement {
 
     setText(slot.value, view.measurable ? fmtBadge(view.level) : "--");
     slot.unit.hidden = !view.measurable;
-    setText(slot.relation, view.relation.text);
-    if (view.relation.tone) slot.relation.dataset.tone = view.relation.tone;
-    else delete slot.relation.dataset.tone;
+    // v1.5.0 (design 006): the relation tone lives on the value's own color.
+    if (view.relation.tone) slot.value.dataset.tone = view.relation.tone;
+    else delete slot.value.dataset.tone;
 
+    setText(slot.chipLevel, view.measurable ? "液位感測 綁定" : "液位感測 缺值");
+    setText(slot.chipScale, `刻度上限 ${view.scaleMax}`);
+    setText(slot.swRefill, `補水輸出 ${view.refillOn ? "on" : "off"}`);
+    slot.swRefill.classList.toggle("on", view.refillOn);
     setText(
-      slot.switchLines,
-      `補水開關：${switchLabel(view.refillSwitch)} ・ 告警開關：${switchLabel(view.alarmSwitch)}`,
+      slot.swAlarm,
+      view.alarmSwitch ? (view.alarmOn ? "告警 使用中" : "告警 待命") : "告警 未綁定",
     );
+    slot.swAlarm.classList.toggle("alarm", view.alarmOn);
   }
 
   // ---- Phase 2: threshold gauge paint + gestures ---------------------------
