@@ -77,12 +77,23 @@ export class UninusWaterControlCardEditor extends HTMLElement {
   }
 
   setConfig(config) {
-    this._config = clone(config && typeof config === "object" ? config : {});
+    // v1.4.2 guard (family lesson): the Lovelace card-editor dialog re-pushes
+    // setConfig/hass on EVERY state tick; rebuilding identical content would
+    // destroy the input the user is typing into (focus lost mid-edit). Skip
+    // reloads whose content is identical to what is already built; a genuinely
+    // different config (e.g. YAML edited elsewhere) still rebuilds.
+    const next = clone(config && typeof config === "object" ? config : {});
+    const json = JSON.stringify(next);
+    if (this._built && this._configJson === json) return;
+    this._config = next;
+    this._configJson = json;
+    this._built = true;
     this._build();
   }
 
   _apply(next) {
     this._config = next;
+    this._configJson = JSON.stringify(next);
     this.dispatchEvent(
       new CustomEvent("config-changed", {
         detail: { config: clone(this._config) },
