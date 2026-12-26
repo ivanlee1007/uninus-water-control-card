@@ -65,7 +65,9 @@ export const STYLE = `
   .zone-titles { min-width:0; flex:1; }
   .zone-subtitle { margin:3px 0 0; font-size:12.5px; color:var(--muted); line-height:1.45; overflow-wrap:anywhere; }
   .zone-pills { display:flex; gap:6px; flex-wrap:wrap; margin-left:auto; }
-  .tanks { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr)); gap:12px; margin-top:10px; }
+  /* v1.5.4: fixed two columns like the approved mock; very narrow cards fall
+     back to one column so nothing ever collapses or overflows. */
+  .tanks { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin-top:10px; }
   .tank {
     background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px 16px; min-width:0;
     display:flex; flex-direction:column;
@@ -87,6 +89,7 @@ export const STYLE = `
   button.reading {
     flex:1; display:block; min-width:0; text-align:start; padding:0; border:0; border-radius:5px;
     background:transparent; cursor:pointer; font-size:30px; font-weight:700; letter-spacing:-.02em; line-height:1.05;
+    overflow-wrap:anywhere;
   }
   button.reading:hover .value { text-decoration:underline; }
   button.reading:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
@@ -99,7 +102,7 @@ export const STYLE = `
   .value[data-tone="unknown"] { color:var(--muted); }
   .chips { display:flex; gap:6px; flex-wrap:wrap; font-size:10.5px; color:var(--muted); }
   .chip { border:1px solid var(--line); border-radius:6px; padding:2px 7px; background:var(--card); }
-  .sw { border:1px solid var(--line); border-radius:6px; padding:2px 7px; background:var(--card); }
+  .sw { border:1px solid var(--line); border-radius:6px; padding:2px 7px; background:var(--card); overflow-wrap:anywhere; }
   .sw.on { color:var(--good); border-color:color-mix(in srgb, var(--good) 35%, transparent); background:var(--good-bg); }
   .sw.alarm { color:var(--high); border-color:color-mix(in srgb, var(--high) 35%, transparent); background:var(--high-bg); }
   /* ---- Phase 4: engine status row + per-tank badges + template dialog ---- */
@@ -345,11 +348,17 @@ export const STYLE = `
      and .water.running .sr outrank the plain .water::after / .sr forms, so without
      them the flow stripes and splash rings survive reduced-motion during refill. */
   @media (prefers-reduced-motion: reduce) { .water, .ripple, .water::before, .water::after, .water.running::after, .water.running .sr, .bub, .vortex, .sr, .stream, .stream::after, .sheen, .vessel.alert, .vessel.alarm { animation:none; transition:none; } }
-  @container water-console (max-width:370px) {
+  @container water-console (max-width:360px) {
     .zone-head h2 { font-size:17px; }
+    .tanks { grid-template-columns:1fr; }
   }
   @container water-console (max-width:480px) {
-    .vessel { width:52px; height:160px; }
+    .tank { padding:10px 12px; }
+    .tank-body { gap:10px; }
+    .chips { gap:4px; font-size:9.5px; }
+    .chip, .sw { padding:1px 5px; }
+    .cmd-row { gap:4px; }
+    .vessel { width:46px; height:150px; }
     .ripple { top:-5px; height:10px; }
     .vortex { width:32px; height:9px; margin:-4.5px 0 0 -16px; }
     .sr { width:8px; height:3px; margin:-1.5px 0 0 -4px; }
