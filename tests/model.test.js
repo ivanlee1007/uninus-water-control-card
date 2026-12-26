@@ -6,6 +6,10 @@ import {
   CARD_TYPE, DEFAULT_SCALE_M, RELATION_LABEL, getStubConfig,
   normalizeCardConfig, readNumber, readSwitch, resolveTankView,
   summarizeZone, fmtBadge, scaleText, switchLabel,
+  // Phase 2 — threshold gauge model layer
+  GAUGE_STEP_M, gaugeMaxFor, gaugeOnGrid, gaugeQuantize, gaugePct,
+  gaugeChipValue, thresholdService, thresholdView, draftValueFor,
+  gaugeDisplayValue, thresholdChanges, thresholdSavePlan, readbackTolerance,
 } from "../src/model.js";
 
 const states = {
@@ -199,6 +203,176 @@ test("tank view: markers only within scale; scale_max shrinks the window", () =>
   const v = view({ level: "sensor.t3", scale_max: 2 });
   assert.deepEqual(v.markers.map((m) => (m ? m.kind : null)), ["low", null]); // high 2.2 > 2 hidden
   assert.equal(v.scaleMax, 2);
+});
+
+// ---- Phase 2 fixtures ------------------------------------------------------
+const thrStates = {
+  ...states,
+  "input_number.low": { state: "0.8", attributes: { step: 0.1 } },
+  "input_number.high": { state: "2.2", attributes: { step: 0.1 } },
+  "input_number.alarm_low": { state: "0.4", attributes: { step: 0.05 } },
+  "input_number.alarm_high": { state: "2.8", attributes: {} },
+  "number.demo_valve": { state: "1.0", attributes: { step: 0.05 } },
+  "sensor.not_numeric": { state: "on", attributes: {} },
+  "input_number.gone": { state: "unavailable", attributes: {} },
+};
+
+function thrConfig(overrides = {}) {
+  return {
+    zone_name: "東區",
+    thresholds: {
+      refill_low: "input_number.low",
+      refill_high: "input_number.high",
+      alarm_low: "input_number.alarm_low",
+      alarm_high: "input_number.alarm_high",
+    },
+    tanks: [{ name: "桶一", level: "sensor.t1", scale_max: 3 }],
+    ...overrides,
+  };
+}
+
+test("gaugeMaxFor: strictest tank scale, capped at 3 m", () => {
+  const { config } = normalizeCardConfig(thrConfig());
+  assert.equal(gaugeMaxFor(config), 3);
+  const { config: narrow } = normalizeCardConfig(thrConfig({
+    tanks: [{ name: "甲", level: "sensor.t1", scale_max: 2.5 },
+            { name: "乙", level: "sensor.t2", scale_max: 1.8 }],
+  }));
+  assert.equal(gaugeMaxFor(narrow), 1.8);
+  const { config: wide } = normalizeCardConfig(thrConfig({
+    tanks: [{ name: "甲", level: "sensor.t1", scale_max: 5 }],
+  }));
+  assert.equal(gaugeMaxFor(wide), 3); // card-side cap wins over tank scale
+});
+
+test("gaugeOnGrid / gaugeQuantize: 0.05 m step on on-grid endpoints", () => {
+  assert.equal(gaugeOnGrid(3), true);
+  assert.equal(gaugeOnGrid(2.5), true);
+  assert.equal(gaugeOnGrid(2.55), true);  // 2.55 = 51 × 0.05 → on-grid
+  assert.equal(gaugeOnGrid(2.53), false); // off-grid endpoint stays continuous
+  assert.equal(GAUGE_STEP_M, 0.05);
+  assert.equal(gaugeQuantize(1.234), 1.25);
+  assert.equal(gaugeQuantize(1.236), 1.25);
+  assert.equal(gaugeQuantize(0.03), 0.05);
+  assert.equal(gaugeQuantize(0.02), 0);
+});
+
+test("gaugePct / gaugeChipValue: display math", () => {
+  assert.equal(gaugePct(1.5, 3), 50);
+  assert.equal(gaugePct(null, 3), 0);
+  assert.equal(gaugePct(9, 3), 100);
+  assert.equal(gaugeChipValue(1.5), "1.50");
+  assert.equal(gaugeChipValue(0.8), "0.80");
+  assert.equal(gaugeChipValue(1.234), "1.234"); // off-grid stays faithful
+});
+
+test("thresholdService: numeric domains only", () => {
+  assert.deepEqual(thresholdService("input_number.low"), { domain: "input_number", service: "set_value" });
+  assert.deepEqual(thresholdService("number.demo_valve"), { domain: "number", service: "set_value" });
+  assert.equal(thresholdService("sensor.t1"), null);
+  assert.equal(thresholdService("switch.r1"), null);
+  assert.equal(thresholdService(null), null);
+});
+
+test("thresholdView: bound/readable per side; unavailable is null, never 0", () => {
+  const { config } = normalizeCardConfig(thrConfig());
+  const view = thresholdView(config, thrStates);
+  assert.equal(view.refillLo, 0.8);
+  assert.equal(view.alarmHi, 2.8);
+  assert.deepEqual(view.bound, { refillLo: true, refillHi: true, alarmLo: true, alarmHi: true });
+  assert.deepEqual(view.readable, { refillLo: true, refillHi: true, alarmLo: true, alarmHi: true });
+  // unavailable entity: bound but not readable, value null (honest unknown)
+  const { config: gone } = normalizeCardConfig(thrConfig({
+    thresholds: {
+      refill_low: "input_number.gone",
+      refill_high: "input_number.high",
+      alarm_low: "input_number.alarm_low",
+      alarm_high: "input_number.alarm_high",
+    },
+  }));
+  const goneView = thresholdView(gone, thrStates);
+  assert.equal(goneView.refillLo, null);
+  assert.equal(goneView.bound.refillLo, true);
+  assert.equal(goneView.readable.refillLo, false);
+  // unbound side: null + not bound
+  const { config: partial } = normalizeCardConfig(thrConfig({
+    thresholds: { refill_low: "input_number.low", refill_high: "input_number.high" },
+  }));
+  const pView = thresholdView(partial, thrStates);
+  assert.equal(pView.alarmLo, null);
+  assert.equal(pView.bound.alarmLo, false);
+});
+
+test("draftValueFor: quantize, range clamp, structural lo<=hi clamp", () => {
+  // on-grid endpoint quantizes the raw drag value
+  assert.equal(draftValueFor("lo", 1.234, 3, null, true), 1.25);
+  // off-grid cap stays continuous
+  assert.equal(draftValueFor("lo", 1.234, 2.55, null, false), 1.234);
+  // range clamps
+  assert.equal(draftValueFor("lo", -1, 3, null, true), 0);
+  assert.equal(draftValueFor("hi", 9, 3, null, true), 3);
+  // structural clamp: lo cannot cross above the other side
+  assert.equal(draftValueFor("lo", 2.5, 3, 1.0, true), 1.0);
+  assert.equal(draftValueFor("hi", 0.5, 3, 1.0, true), 1.0);
+  // NaN falls back to 0 rather than poisoning the draft
+  assert.equal(draftValueFor("lo", NaN, 3, null, true), 0);
+});
+
+test("gaugeDisplayValue: draft wins over live; null when neither", () => {
+  const view = { refillLo: 0.8 };
+  assert.equal(gaugeDisplayValue(view, null, "refillLo"), 0.8);
+  assert.equal(gaugeDisplayValue(view, { refillLo: 1.2 }, "refillLo"), 1.2);
+  assert.equal(gaugeDisplayValue(view, {}, "refillHi"), null);
+});
+
+test("thresholdChanges: only drafted, differing, bound sides appear", () => {
+  const { config } = normalizeCardConfig(thrConfig());
+  const view = thresholdView(config, thrStates);
+  // no draft → no changes
+  assert.deepEqual(thresholdChanges(config, view, null), []);
+  // draft equal to live → no-op
+  assert.deepEqual(thresholdChanges(config, view, { refillLo: 0.8 }), []);
+  // drafted + different → change with rounded value
+  const changes = thresholdChanges(config, view, { refillLo: 1.0, alarmHi: 2.75 });
+  assert.equal(changes.length, 2);
+  assert.deepEqual(changes[0], { side: "refillLo", entityId: "input_number.low", value: 1 });
+  assert.deepEqual(changes[1], { side: "alarmHi", entityId: "input_number.alarm_high", value: 2.75 });
+  // unbound side never appears even when drafted
+  const { config: partial } = normalizeCardConfig(thrConfig({
+    thresholds: { refill_low: "input_number.low", refill_high: "input_number.high" },
+  }));
+  const pView = thresholdView(partial, thrStates);
+  assert.deepEqual(thresholdChanges(partial, pView, { alarmLo: 0.5 }), []);
+});
+
+test("thresholdSavePlan: changes + write targets; bad domain dropped", () => {
+  const { config } = normalizeCardConfig(thrConfig());
+  const view = thresholdView(config, thrStates);
+  const plan = thresholdSavePlan(config, view, { refillLo: 1.0 });
+  assert.equal(plan.length, 1);
+  assert.deepEqual(plan[0], {
+    side: "refillLo", entityId: "input_number.low", value: 1,
+    domain: "input_number", service: "set_value",
+  });
+  // a non-numeric entity (would have failed config validation) is dropped
+  const { config: bad } = normalizeCardConfig(thrConfig({
+    thresholds: {
+      refill_low: "number.demo_valve",
+      refill_high: "input_number.high",
+      alarm_low: "sensor.not_numeric",
+      alarm_high: "input_number.alarm_high",
+    },
+  }));
+  const badView = thresholdView(bad, { ...thrStates, "sensor.not_numeric": { state: "1.5", attributes: {} } });
+  const badPlan = thresholdSavePlan(bad, badView, { refillLo: 1.2, alarmLo: 0.5 });
+  assert.deepEqual(badPlan.map((c) => c.side), ["refillLo"]);
+});
+
+test("readbackTolerance: half the entity step, else 0.005", () => {
+  assert.ok(Math.abs(readbackTolerance(thrStates, "input_number.low") - 0.05) < 1e-8); // step 0.1
+  assert.ok(Math.abs(readbackTolerance(thrStates, "input_number.alarm_low") - 0.025) < 1e-8); // step 0.05
+  assert.equal(readbackTolerance(thrStates, "input_number.alarm_high"), 0.005); // no step attr
+  assert.equal(readbackTolerance(thrStates, "input_number.gone"), 0.005); // missing entity
 });
 
 test("zone summary: counts + shared alarm + threshold echoes", () => {

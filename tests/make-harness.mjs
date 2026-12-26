@@ -54,9 +54,9 @@ const CONFIG = {
 };
 
 const STATES = {
-  "input_number.demo_refill_low": { state: "0.8", attributes: {} },
-  "input_number.demo_refill_high": { state: "2.2", attributes: {} },
-  "input_number.demo_alarm_low": { state: "0.4", attributes: {} },
+  "input_number.demo_refill_low": { state: "0.8", attributes: { step: 0.1 } },
+  "input_number.demo_refill_high": { state: "2.2", attributes: { step: 0.1 } },
+  "input_number.demo_alarm_low": { state: "0.4", attributes: { step: 0.05 } },
   "input_number.demo_alarm_high": { state: "2.8", attributes: {} },
   "sensor.demo_tank1_level": { state: "1.5", attributes: { unit_of_measurement: "m" } },
   "sensor.demo_tank2_level": { state: "0.5", attributes: { unit_of_measurement: "m" } },
@@ -85,11 +85,34 @@ const html = `<!doctype html>
 <script type="module">
 ${bundle}
 ;(function mount() {
-  const dark = new URLSearchParams(location.search).has("dark");
+  const params = new URLSearchParams(location.search);
+  const dark = params.has("dark");
   if (dark) document.body.setAttribute("data-dark", "");
   const el = document.querySelector("uninus-water-control-card");
+  // Fake HA: callService writes back into the fake states after a short
+  // delay so the save → readback-confirm flow is exercisable offline.
+  const states = ${JSON.stringify(STATES)};
+  window.__harnessCalls = [];
+  const hass = {
+    states,
+    themes: { darkMode: dark },
+    connected: true,
+    callService: (domain, service, data) => {
+      window.__harnessCalls.push({ domain, service, data });
+      return new Promise((resolve) => setTimeout(() => {
+        const id = data?.entity_id;
+        if (id && states[id]) {
+          states[id] = { ...states[id], state: String(data.value) };
+        }
+        resolve();
+      }, 150));
+    },
+  };
   el.setConfig(${JSON.stringify(CONFIG)});
-  el.hass = { states: ${JSON.stringify(STATES)}, themes: { darkMode: dark } };
+  el.hass = hass;
+  if (params.has("open")) {
+    el.shadowRoot.querySelector("details.zone-thresholds").open = true;
+  }
 })();
 </script>
 </body>

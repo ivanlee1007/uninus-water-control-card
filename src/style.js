@@ -21,6 +21,11 @@ export const STYLE = `
     --accent:#00AEEF; --cyan-bg:#DDF6FD; --good:#086352; --good-bg:#D9F4ED;
     --high:#FF3038; --high-bg:#F4DCDD; --high-border:#FF7078; --low:#175a92;
     --neutral:#5F6E82; --neutral-bg:#EDF1F7; --wait:#b45309; --wait-bg:#fbeed9;
+    /* Threshold gauge bands: light derives straight from --high/--wait/--good;
+       dark uses darker shades of the same hues so bands stay readable (old
+       card contract). */
+    --band-danger:var(--high); --band-hold:var(--wait); --band-safe:var(--good);
+    --band-a:58%; --band-a2:64%;
     background:var(--bg); color:var(--ink); font:14px/1.45 system-ui,'Microsoft JhengHei',sans-serif;
   }
   .shell[data-dark] {
@@ -30,6 +35,7 @@ export const STYLE = `
     --accent:#15638d; --cyan-bg:#25435c; --good:#b3efdc; --good-bg:#274c47;
     --high:#ffd1ca; --high-bg:#623635; --high-border:#8c4a4a; --low:#c3deff;
     --neutral:#d2e3f0; --neutral-bg:#354859; --wait:#ffe0aa; --wait-bg:#574127;
+    --band-danger:#b3564e; --band-hold:#c2913c; --band-safe:#3e9668; --band-a:62%; --band-a2:68%;
   }
   *, *::before, *::after { box-sizing:border-box; }
   [hidden] { display:none !important; }
@@ -72,8 +78,10 @@ export const STYLE = `
   @keyframes rise-flash { 0% { box-shadow:0 0 0 0 rgba(8,180,238,.55); } 100% { box-shadow:0 0 0 12px rgba(8,180,238,0); } }
   /* margin-top:auto pins the vessel row to the card bottom so cylinders in
      one grid row stay top-aligned even when note text wraps to different
-     line counts per card (harness visual-review defect, 2026-12-26). */
-  .readout { display:flex; align-items:center; gap:12px; flex-wrap:nowrap; margin:auto 0 6px; }
+     line counts per card (harness visual-review defect, 2026-12-26).
+     padding-top keeps the rim (protrudes 6.5px above the vessel box) clear
+     of multi-line note text on the tallest card in a row. */
+  .readout { display:flex; align-items:center; gap:12px; flex-wrap:nowrap; margin:auto 0 6px; padding-top:8px; }
   button.reading {
     flex:1; display:block; min-width:0; text-align:start; padding:0; border:0; border-radius:5px;
     background:transparent; cursor:pointer; font-size:29px; font-weight:800; letter-spacing:-.045em; line-height:1.05;
@@ -87,6 +95,58 @@ export const STYLE = `
   .relation[data-tone="limit"] { color:var(--low); }
   .relation[data-tone="unknown"] { color:var(--wait); }
   .switch-lines { margin-top:2px; font-size:11.5px; color:var(--muted); line-height:1.7; overflow-wrap:anywhere; }
+  /* ---- Threshold gauges (Phase 2, port of the old card's approved gauge
+     component). Grips are div role=slider, never buttons; chips scale while
+     dragging (.gchip.live). The old card referenced an undefined
+     --panel-border; here it is --panel-line from the real palette. ---- */
+  .zone-thresholds { margin:8px 2px 0; border:1px solid var(--line); border-radius:12px; background:#FAFCFE; overflow:hidden; }
+  .zone-thresholds > summary { display:flex; align-items:center; gap:8px; flex-wrap:wrap; list-style:none; cursor:pointer; padding:9px 12px; user-select:none; -webkit-user-select:none; }
+  .zone-thresholds > summary::-webkit-details-marker { display:none; }
+  .zone-thresholds > summary:focus-visible { outline:2px solid var(--accent); outline-offset:2px; border-radius:12px; }
+  .zone-thresholds > summary .summary-label { font-size:10.5px; font-weight:750; letter-spacing:.06em; color:#8a94a6; text-transform:uppercase; }
+  .zone-thresholds > summary .caret { margin-left:auto; transition:transform .18s ease; color:var(--muted); flex:none; }
+  .zone-thresholds[open] > summary .caret { transform:rotate(180deg); }
+  .zone-thresholds-panel { padding:4px 12px 13px; border-top:1px solid var(--panel-line); }
+  .chip { font-size:11.5px; font-weight:650; color:#3c4a5c; background:var(--panel); border:1px solid var(--panel-line); border-radius:999px; padding:3px 11px; white-space:nowrap; }
+  .chip .chip-k { color:#6b7a8d; font-weight:650; margin-right:5px; }
+  .shell[data-dark] .zone-thresholds { background:var(--panel); }
+  .shell[data-dark] .zone-thresholds > summary .summary-label { color:var(--muted); }
+  .shell[data-dark] .chip { color:var(--neutral); }
+  .shell[data-dark] .chip .chip-k { color:var(--muted-line); }
+  .tg-group { margin:10px 0 4px; }
+  .tg-group h3 { display:flex; align-items:center; gap:6px; font-size:13px; margin:0 0 2px; color:var(--ink); }
+  .dirty-pill { font-size:10px; font-weight:700; color:var(--accent); border:1px solid var(--accent); border-radius:999px; padding:0 7px; }
+  .shell[data-dark] .dirty-pill { color:#7fd4f7; border-color:#7fd4f7; }
+  .gauge-wrap { position:relative; height:56px; margin:6px 2px 2px; user-select:none; -webkit-user-select:none; touch-action:none; }
+  .gauge { position:absolute; left:0; right:0; top:24px; height:10px; border-radius:5px; box-shadow:inset 0 1px 2px rgba(0,0,0,.25); background:color-mix(in srgb, var(--ink) 8%, transparent); }
+  .gchip { position:absolute; top:0; transform:translateX(var(--chip-shift,-50%)); font-size:11px; font-weight:700; white-space:nowrap; padding:1px 8px; border-radius:999px; background:var(--card); box-shadow:0 1px 3px rgba(0,0,0,.25); pointer-events:none; z-index:4; border:1px solid var(--panel-line); transition:transform .18s cubic-bezier(.34,1.5,.64,1),box-shadow .18s; font-variant-numeric:tabular-nums; color:var(--band-danger); }
+  .gchip.off,.gchip.unset { color:var(--muted); }
+  .gchip.live { transform:translateX(var(--chip-shift,-50%)) scale(1.18); font-weight:800; box-shadow:0 3px 12px color-mix(in srgb, var(--band-danger) 45%, transparent); }
+  .grip { position:absolute; top:7px; width:28px; height:44px; margin-left:-14px; z-index:3; touch-action:none; background:transparent; border:0; box-shadow:none; padding:0; }
+  .grip:before { content:""; position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:8px; height:32px; border-radius:4px; border:1.5px solid #fff; box-shadow:0 1px 4px rgba(0,0,0,.45); background:var(--band-danger); }
+  .grip:after { content:""; position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:2px; height:12px; border-radius:1px; background:rgba(255,255,255,.85); pointer-events:none; }
+  .grip.draggable { cursor:grab; }
+  .grip.draggable:active { cursor:grabbing; }
+  .grip.draggable:active:before { filter:brightness(1.12); }
+  .grip:focus-visible:before { outline:2px solid var(--accent); outline-offset:2px; }
+  .grip.off:before,.grip.unset:before { background:var(--neutral); opacity:.55; }
+  .grip.off:after,.grip.unset:after { opacity:.5; }
+  .g-edge { position:absolute; top:40px; left:0; font-size:10px; color:var(--muted); font-variant-numeric:tabular-nums; }
+  .g-edge.max { left:auto; right:0; }
+  .zone-legend { font-size:11px; color:var(--muted); margin:2px 2px 0; line-height:1.9; }
+  .zone-legend i { display:inline-block; width:9px; height:9px; border-radius:3px; margin:0 4px 0 10px; vertical-align:-1px; }
+  .zone-legend i:first-of-type { margin-left:0; }
+  .zone-legend i.zr { background:var(--band-danger); }
+  .zone-legend i.za { background:var(--band-hold); }
+  .zone-legend i.zg { background:var(--band-safe); }
+  .zone-thresholds-help { font-size:11px; color:var(--muted); margin:6px 2px 0; line-height:1.5; }
+  .zone-thresholds-actions { display:flex; align-items:center; justify-content:flex-end; gap:8px; margin-top:11px; flex-wrap:wrap; }
+  .zone-thresholds-notice { font-size:11px; color:var(--muted); margin-right:auto; line-height:1.4; }
+  .zone-thresholds-actions button { min-height:32px; font-size:12px; font-weight:700; padding:5px 13px; border-radius:8px; border:1px solid var(--line); background:#fff; cursor:pointer; color:var(--ink); }
+  .zone-thresholds-actions button:disabled { opacity:.5; cursor:not-allowed; }
+  .zone-thresholds-actions button.save { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .shell[data-dark] .zone-thresholds-actions button { background:var(--card); color:var(--ink); }
+  .shell[data-dark] .zone-thresholds-actions button.save { background:var(--accent); border-color:var(--accent); color:#fff; }
   /* Glass cylinder (old proposal B, ported): vessel keeps the 70×88 (62×66)
      footprint. Layering: vclip (cylinder clip) > water (caustics/stripes
      pseudo-elements, bubbles, ripple = perspective surface with vortex/splash

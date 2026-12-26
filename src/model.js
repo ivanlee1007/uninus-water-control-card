@@ -267,3 +267,150 @@ export function summarizeZone(config, tankViews, states) {
     alarmHigh: readNumber(states, config.thresholds.alarm_high),
   };
 }
+
+// ---- Phase 2: threshold gauges (zone-level, entity-backed) ----------------
+//
+// Ported contracts from the old card's gauge layer (04_card.js):
+// - zone range gate = min(strictest tank scale, 3 m card-side cap);
+// - on-grid endpoints quantize to the 0.05 m step, off-grid caps stay
+//   continuous (the old "any" rule);
+// - structural clamp: crossed bounds stay unreachable through gestures;
+// - drag only ever moves the DRAFT — zero entity writes during interaction
+//   (frozen decision #3); the save button writes entities and confirms by
+//   readback.
+
+export const GAUGE_STEP_M = 0.05;
+
+const THRESHOLD_SIDE_KEYS = ["refillLo", "refillHi", "alarmLo", "alarmHi"];
+const SIDE_ENTITY_KEY = {
+  refillLo: "refill_low",
+  refillHi: "refill_high",
+  alarmLo: "alarm_low",
+  alarmHi: "alarm_high",
+};
+
+// Zone gauge endpoint: strictest tank scale, capped at the 3 m card-side
+// limit, then truncated to 16 significant digits so UI rounding can never
+// push the endpoint past the physical cap (old refillRangeMax contract).
+export function gaugeMaxFor(config) {
+  let cap = DEFAULT_SCALE_M;
+  for (const tank of config.tanks ?? []) {
+    if (Number.isFinite(tank.scale_max) && tank.scale_max > 0) {
+      cap = Math.min(cap, tank.scale_max);
+    }
+  }
+  const [mantissa, exponent] = cap.toExponential().split("e");
+  return Number(`${mantissa.slice(0, 16)}e${exponent}`);
+}
+
+export function gaugeOnGrid(max) {
+  return Math.round(max * 20) / 20 === max;
+}
+
+export function gaugeQuantize(value) {
+  return Math.round(Math.round(value / GAUGE_STEP_M) * GAUGE_STEP_M * 100) / 100;
+}
+
+export function gaugePct(value, max) {
+  return Number.isFinite(value) && max
+    ? Math.max(0, Math.min(100, (value / max) * 100))
+    : 0;
+}
+
+// Chip label: two decimals when exact, otherwise the shortest faithful form.
+export function gaugeChipValue(value) {
+  const two = value.toFixed(2);
+  return Number(two) === value ? two : String(value);
+}
+
+// Write target for a numeric threshold entity (frozen: input_number/number).
+export function thresholdService(entityId) {
+  const domain = String(entityId ?? "").split(".")[0];
+  if (domain === "input_number" || domain === "number") {
+    return { domain, service: "set_value" };
+  }
+  return null;
+}
+
+// Live view of the four bound threshold entities. `bound` = configured in
+// YAML; a bound entity that is missing/unavailable reads null (honest
+// unknown, never a zero).
+export function thresholdView(config, states) {
+  const th = config?.thresholds ?? {};
+  const read = (id) => (id ? readNumber(states, id) : null);
+  const bound = {
+    refillLo: Boolean(th.refill_low),
+    refillHi: Boolean(th.refill_high),
+    alarmLo: Boolean(th.alarm_low),
+    alarmHi: Boolean(th.alarm_high),
+  };
+  const view = {
+    refillLo: read(th.refill_low),
+    refillHi: read(th.refill_high),
+    alarmLo: read(th.alarm_low),
+    alarmHi: read(th.alarm_high),
+    bound,
+  };
+  for (const side of THRESHOLD_SIDE_KEYS) {
+    view.readable = view.readable ?? {};
+    view.readable[side] = bound[side] && view[side] !== null;
+  }
+  return view;
+}
+
+// Draft value for one grip side: quantize (on-grid only), clamp to the
+// range, then structurally clamp against the other side (lo ≤ other,
+// hi ≥ other) so crossed bounds stay unreachable through gestures.
+export function draftValueFor(side, raw, max, other, onGrid) {
+  let value = onGrid ? gaugeQuantize(raw) : raw;
+  if (!Number.isFinite(value)) value = 0;
+  value = Math.max(0, Math.min(max, value));
+  if (side === "lo" && Number.isFinite(other)) value = Math.min(value, other);
+  else if (side === "hi" && Number.isFinite(other)) value = Math.max(value, other);
+  return value;
+}
+
+export function gaugeDisplayValue(view, draft, side) {
+  return draft?.[side] ?? view?.[side] ?? null;
+}
+
+// Sides whose DRAFT differs from the live entity value (bound sides only).
+// A side without a draft entry is untouched; a draft equal to live is a
+// no-op and never appears in the plan.
+export function thresholdChanges(config, view, draft) {
+  const changes = [];
+  for (const side of THRESHOLD_SIDE_KEYS) {
+    if (!view?.bound?.[side]) continue;
+    const drafted = draft?.[side];
+    if (drafted === undefined || drafted === null) continue;
+    const live = view[side];
+    if (live !== null && Math.abs(drafted - live) <= 1e-9) continue;
+    const entityId = config.thresholds[SIDE_ENTITY_KEY[side]];
+    changes.push({
+      side,
+      entityId,
+      value: Math.round(drafted * 100) / 100,
+    });
+  }
+  return changes;
+}
+
+// Save plan = changes + their write targets. Entities outside the numeric
+// domains are dropped (config validation already flags them).
+export function thresholdSavePlan(config, view, draft) {
+  const plan = [];
+  for (const change of thresholdChanges(config, view, draft)) {
+    const svc = thresholdService(change.entityId);
+    if (svc) plan.push({ ...change, domain: svc.domain, service: svc.service });
+  }
+  return plan;
+}
+
+// Readback tolerance: half the entity's own step when known, otherwise the
+// finest step the gauges can produce (0.005). An entity whose step rounds
+// the write away fails readback honestly instead of pretending success.
+export function readbackTolerance(states, entityId) {
+  const step = Number(states?.[entityId]?.attributes?.step);
+  return Number.isFinite(step) && step > 0 ? step / 2 + 1e-9 : 0.005;
+}
+
