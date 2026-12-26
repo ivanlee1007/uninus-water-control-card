@@ -112,17 +112,11 @@ export function matchEngine(config, engine) {
   const out = {
     present: true,
     d5: null,
-    groups: engine.summaries.length,
+    groups: 0,
     faultCount: 0,
     tanks: {},
     shared: null,
   };
-
-  // D5 (actuation_enabled) is entry-global; first sensor that states it wins.
-  const d5Sources = [...engine.results, ...engine.summaries, ...engine.feeds];
-  for (const s of d5Sources) {
-    if (typeof s.a.actuation_enabled === "boolean") { out.d5 = s.a.actuation_enabled; break; }
-  }
 
   // Group summaries: faults + actuation per group.
   const summaryByGroup = new Map();
@@ -152,7 +146,9 @@ export function matchEngine(config, engine) {
     }
     if (!hit) continue;
     const gid = a.group_id ? String(a.group_id) : "";
-    if (gid) touchedGroups.add(gid);
+    // Empty group ids still count as one bucket so a matched rule without
+    // metadata never hides the engine row behind a zero group count.
+    touchedGroups.add(gid || "(ungrouped)");
     const rule = {
       id: a.rule_id ? String(a.rule_id) : r.id,
       name: (a.rule && a.rule.name) || a.group || String(a.rule_id || r.id),
@@ -177,6 +173,37 @@ export function matchEngine(config, engine) {
     }
   }
 
+  // Shared-demand aggregate for the bound shared alarm switch (runs before
+  // the scoping gate below — a bound demand sensor keeps the engine row even
+  // when no rule result matches yet).
+  const sharedId = config?.shared_alarm_switch;
+  if (sharedId) {
+    const d = engine.demands.find((x) => String(x.a.target || "") === String(sharedId));
+    if (d) {
+      out.shared = {
+        on: d.a.demand_on === true || d.st === "on",
+        armed: d.a.armed === true,
+        gated: d.a.gated === true,
+        members: Array.isArray(d.a.members) ? d.a.members : [],
+        entityId: d.id,
+      };
+    }
+  }
+
+  // Multi-entry scoping (verified on the .223 test box, which runs four
+  // engine entries): the card reports ONLY the groups whose rules drive its
+  // bound entities — never another entry's group count, faults or D5 state.
+  // A demand sensor bound to the card's shared switch also keeps the row.
+  out.groups = touchedGroups.size;
+  const d5Sources = [
+    ...engine.results.filter((r) => touchedGroups.has(String(r.a.group_id || "") || "(ungrouped)")),
+    ...engine.summaries.filter((s) => touchedGroups.has(String(s.a.group_id || "") || "(ungrouped)")),
+  ];
+  for (const s of d5Sources) {
+    if (typeof s.a.actuation_enabled === "boolean") { out.d5 = s.a.actuation_enabled; break; }
+  }
+  if (!touchedGroups.size && !out.shared) return empty;
+
   // Per-tank aggregation (faults come from the groups their rules belong to).
   for (const [tankId, bucket] of perTank) {
     const faults = [];
@@ -196,21 +223,6 @@ export function matchEngine(config, engine) {
       firedCount: bucket.rules.reduce((n, r) => n + r.firedCount, 0),
       faults,
     };
-  }
-
-  // Shared-demand aggregate for the bound shared alarm switch.
-  const sharedId = config?.shared_alarm_switch;
-  if (sharedId) {
-    const d = engine.demands.find((x) => String(x.a.target || "") === String(sharedId));
-    if (d) {
-      out.shared = {
-        on: d.a.demand_on === true || d.st === "on",
-        armed: d.a.armed === true,
-        gated: d.a.gated === true,
-        members: Array.isArray(d.a.members) ? d.a.members : [],
-        entityId: d.id,
-      };
-    }
   }
 
   // Zone-level fault count across the groups this card touched (plus any

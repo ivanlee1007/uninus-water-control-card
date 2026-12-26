@@ -176,6 +176,63 @@ test("matchEngine: null last_fired stays null (Number(null)===0 trap)", () => {
   assert.equal(matchEngine(cfg(), engine2).tanks["tank-0"].lastFired, 1798000000);
 });
 
+test("matchEngine: multi-entry scoping — another entry's groups/faults/D5 never leak in", () => {
+  // .223 runs four engine entries; a card must report ONLY the group whose
+  // rules drive its bound entities.
+  const engine = detectEngine({
+    // OUR group: drives tank-1's refill switch, D5 on, no faults.
+    "sensor.demo_rule": resultSensor({
+      group_id: "ours",
+      actions: [{ kind: "device_turn_on", target: "switch.demo_tank1_refill" }],
+    }),
+    "sensor.demo_summary_ours": {
+      state: "1/1",
+      attributes: { group_id: "ours", rules: [], matched: 1, enabled_count: 1, faults: [], actuation_enabled: true },
+    },
+    // ANOTHER entry: same shapes, different group, faults on, D5 off.
+    "sensor.other_rule": resultSensor({
+      rule_id: "r9", group_id: "theirs",
+      actions: [{ kind: "device_turn_on", target: "switch.not_mine" }],
+    }),
+    "sensor.other_summary": {
+      state: "0/2",
+      attributes: { group_id: "theirs", rules: [], matched: 0, enabled_count: 2, faults: [{ code: "x" }, { code: "y" }], actuation_enabled: false },
+    },
+    "binary_sensor.other_fault": { state: "on", attributes: { group_id: "theirs", faults: [{ code: "z" }] } },
+  });
+  const view = matchEngine(cfg(), engine);
+  assert.equal(view.present, true);
+  assert.equal(view.groups, 1);            // only our group
+  assert.equal(view.d5, true);             // our group's D5, not theirs
+  assert.equal(view.faultCount, 0);        // their faults stay out
+  assert.equal(view.tanks["tank-0"].faults.length, 0);
+});
+
+test("matchEngine: engine present but nothing touches this card → degrades to empty", () => {
+  const engine = detectEngine({
+    "sensor.other_rule": resultSensor({
+      rule_id: "r9", group_id: "theirs",
+      actions: [{ kind: "device_turn_on", target: "switch.not_mine" }],
+    }),
+  });
+  const view = matchEngine(cfg(), engine);
+  assert.equal(view.present, false);
+  assert.deepEqual(view.tanks, {});
+});
+
+test("matchEngine: bound shared-demand sensor keeps the row alive without rule hits", () => {
+  const engine = detectEngine({
+    "sensor.demo_demand": {
+      state: "off",
+      attributes: { target: "switch.demo_shared_alarm", demand_on: false, armed: true, gated: false, members: [] },
+    },
+  });
+  const view = matchEngine(cfg(), engine);
+  assert.equal(view.present, true);
+  assert.equal(view.groups, 0);
+  assert.equal(view.shared.on, false);
+});
+
 test("matchEngine: group-summary faults roll into the zone count", () => {
   const engine = detectEngine({
     "sensor.demo_group": {
