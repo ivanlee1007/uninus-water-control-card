@@ -28,8 +28,11 @@ const clone = (v) => JSON.parse(JSON.stringify(v));
 const EDITOR_STYLE = `
 :host { display: block; }
 .ed { padding: 2px 2px 8px; color: var(--primary-text-color, #202735); font: 14px/1.5 system-ui, "Microsoft JhengHei", sans-serif; }
-.ed h4 { margin: 16px 0 4px; font-size: 13px; font-weight: 700; color: var(--secondary-text-color, #6b7a8d); }
-.ed h4:first-of-type { margin-top: 2px; }
+.ed-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--divider-color, #dce3ef); margin: 0 0 10px; }
+.ed-tab { border: 0; background: transparent; padding: 8px 12px; font: inherit; font-size: 12.5px; font-weight: 650; color: var(--secondary-text-color, #6b7a8d); cursor: pointer; border-bottom: 2px solid transparent; }
+.ed-tab[aria-selected="true"] { color: var(--primary-color, #03a9f4); border-bottom-color: var(--primary-color, #03a9f4); }
+.ed-pane[hidden] { display: none; }
+.ed-pane h4 { margin: 2px 0 6px; font-size: 13px; font-weight: 700; color: var(--secondary-text-color, #6b7a8d); }
 .ed-note { margin: 2px 0 8px; font-size: 12px; color: var(--secondary-text-color, #6b7a8d); }
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px 12px; margin-bottom: 10px; }
 .ed-tank { border: 1px solid var(--divider-color, #dce3ef); border-radius: 10px; padding: 8px 10px 2px; margin-bottom: 10px; }
@@ -123,21 +126,14 @@ export class UninusWaterControlCardEditor extends HTMLElement {
     return p;
   }
 
-  _section(title, note) {
-    const ed = this.shadowRoot.querySelector(".ed");
-    const h = document.createElement("h4");
-    h.textContent = title;
-    ed.append(h);
-    if (note) {
-      const n = document.createElement("p");
-      n.className = "ed-note";
-      n.textContent = note;
-      ed.append(n);
+  _setTab(id) {
+    this._tab = id;
+    for (const b of this.shadowRoot.querySelectorAll(".ed-tab")) {
+      b.setAttribute("aria-selected", b.dataset.tab === id ? "true" : "false");
     }
-    const grid = document.createElement("div");
-    grid.className = "grid";
-    ed.append(grid);
-    return grid;
+    for (const [pid, pane] of Object.entries(this._panes || {})) {
+      pane.hidden = pid !== id;
+    }
   }
 
   _build() {
@@ -151,9 +147,49 @@ export class UninusWaterControlCardEditor extends HTMLElement {
     ed.className = "ed";
     root.append(ed);
 
-    const g1 = this._section("基本");
-    g1.append(this._field("區域名稱", this._config.zone_name,
+    // v1.4.0: tabbed layout (基本 / 門檻 / 水桶). The error list and footer
+    // are appended AFTER the panes so config problems stay visible on every
+    // tab; the active tab survives setConfig re-renders.
+    const TABS = [
+      ["basic", "基本"],
+      ["thresholds", "門檻"],
+      ["tanks", "水桶"],
+    ];
+    if (!TABS.some(([id]) => id === this._tab)) this._tab = "basic";
+    const tabbar = document.createElement("div");
+    tabbar.className = "ed-tabs";
+    tabbar.setAttribute("role", "tablist");
+    const panes = {};
+    for (const [id, label] of TABS) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "ed-tab";
+      b.textContent = label;
+      b.setAttribute("role", "tab");
+      b.dataset.tab = id;
+      b.addEventListener("click", () => this._setTab(id));
+      tabbar.append(b);
+      const pane = document.createElement("div");
+      pane.className = "ed-pane";
+      pane.dataset.tab = id;
+      panes[id] = pane;
+    }
+    ed.append(tabbar);
+    this._panes = panes;
+
+    const gridOf = (pane) => {
+      const g = document.createElement("div");
+      g.className = "grid";
+      pane.append(g);
+      return g;
+    };
+
+    const g1 = gridOf(panes.basic);
+    g1.append(this._field("卡片標題", this._config.zone_name,
       (v) => this._apply(setConfigField(this._config, ["zone_name"], v))));
+    g1.append(this._field("副標題", this._config.subtitle,
+      (v) => this._apply(setConfigField(this._config, ["subtitle"], v)),
+      { helper: "顯示在卡片標題下方；留空則不顯示" }));
     g1.append(this._field("規則群組 ID（template_id，選填）", this._config.template_id,
       (v) => this._apply(setConfigField(this._config, ["template_id"], v)),
       { helper: "留空時由綁定實體自動推導；限小寫英數與底線，1–64 字元" }));
@@ -164,8 +200,11 @@ export class UninusWaterControlCardEditor extends HTMLElement {
       ["switch", "input_boolean"],
       (v) => this._apply(setConfigField(this._config, ["shared_alarm_switch"], v))));
 
-    const g2 = this._section("門檻實體",
-      "門檻實體是單一真相來源：卡片滑桿寫入、引擎規則讀取；補水門檻需成對綁定。");
+    const thNote = document.createElement("p");
+    thNote.className = "ed-note";
+    thNote.textContent = "門檻實體是單一真相來源：卡片滑桿寫入、引擎規則讀取；補水門檻需成對綁定。";
+    panes.thresholds.append(thNote);
+    const g2 = gridOf(panes.thresholds);
     const th = this._config.thresholds || {};
     for (const [key, label] of [
       ["refill_low", "補水下限"],
@@ -177,11 +216,11 @@ export class UninusWaterControlCardEditor extends HTMLElement {
         (v) => this._apply(setConfigField(this._config, ["thresholds", key], v))));
     }
 
-    const h3 = document.createElement("h4");
-    h3.textContent = "水桶清單";
-    ed.append(h3);
+    const tankHead = document.createElement("h4");
+    tankHead.textContent = "水桶清單";
+    panes.tanks.append(tankHead);
     this._tankBox = document.createElement("div");
-    ed.append(this._tankBox);
+    panes.tanks.append(this._tankBox);
     const add = document.createElement("button");
     add.type = "button";
     add.className = "ed-add";
@@ -190,9 +229,11 @@ export class UninusWaterControlCardEditor extends HTMLElement {
       this._apply(addTank(this._config));
       this._renderTanks();
     });
-    ed.append(add);
+    panes.tanks.append(add);
 
+    for (const [id] of TABS) ed.append(panes[id]);
     this._renderTanks();
+    this._setTab(this._tab);
 
     const errBox = document.createElement("div");
     errBox.className = "ed-errors";

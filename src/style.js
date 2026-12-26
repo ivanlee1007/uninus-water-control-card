@@ -57,6 +57,9 @@ export const STYLE = `
   .notice code { font-size:.92em; }
   .zone-head { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; margin:2px 2px 4px; }
   .zone-head h2 { color:var(--ink); font-size:23px; line-height:1.2; font-weight:800; letter-spacing:-.01em; overflow-wrap:anywhere; }
+  /* v1.4.0: optional subtitle under the card title. */
+  .zone-titles { min-width:0; flex:1; }
+  .zone-subtitle { margin:3px 0 0; font-size:12.5px; color:var(--muted); line-height:1.45; overflow-wrap:anywhere; }
   .zone-pills { display:flex; gap:6px; flex-wrap:wrap; margin-left:auto; }
   .tanks { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr)); gap:12px; margin-top:10px; }
   .tank {

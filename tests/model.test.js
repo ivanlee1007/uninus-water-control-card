@@ -505,3 +505,10 @@ test("MODE_LABEL: zh-Hant labels for all three modes", () => {
   assert.equal(MODE_LABEL[MODE.UNKNOWN], "模式未知");
 });
 
+
+test("subtitle normalizes to trimmed string or null (v1.4.0)", () => {
+  const { config } = normalizeCardConfig({ subtitle: "  南區二號機  " });
+  assert.equal(config.subtitle, "南區二號機");
+  assert.equal(normalizeCardConfig({}).config.subtitle, null);
+  assert.equal(normalizeCardConfig({ subtitle: "   " }).config.subtitle, null);
+});

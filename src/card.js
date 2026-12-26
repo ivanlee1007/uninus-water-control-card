@@ -204,6 +204,11 @@ export class UninusWaterControlCard extends HTMLElement {
 
     const zoneHead = element("header", "zone-head");
     const zoneTitle = element("h2");
+    // v1.4.0: subtitle line under the title (optional, user-editable).
+    const subtitle = element("p", "zone-subtitle");
+    subtitle.hidden = true;
+    const titleBox = element("div", "zone-titles");
+    titleBox.append(zoneTitle, subtitle);
     const pills = element("div", "zone-pills");
     const pillTanks = element("span", "pill");
     const pillRefill = element("span", "pill run");
@@ -213,7 +218,7 @@ export class UninusWaterControlCard extends HTMLElement {
     const pillShared = element("span", "pill high");
     pillShared.hidden = true;
     pills.append(pillTanks, pillRefill, pillAlarm, pillShared);
-    zoneHead.append(zoneTitle, pills);
+    zoneHead.append(titleBox, pills);
     shell.append(zoneHead);
 
     // Phase 3: mode pill row (button when auto_master is bound, static
@@ -264,7 +269,7 @@ export class UninusWaterControlCard extends HTMLElement {
     this._tplJson = buildRuleTemplate(this._config);
     tplBtn.hidden = !this._tplJson;
     this._refs = {
-      zoneTitle, pillTanks, pillRefill, pillAlarm, pillShared, notice, grid,
+      zoneTitle, subtitle, pillTanks, pillRefill, pillAlarm, pillShared, notice, grid,
       modePill, modeStatus, modeRow, engineRow, engineChips, tplBtn,
       tplOverlay: tpl.overlay, area: tpl.area, copyBtn: tpl.copyBtn,
       tplNotice: this._tplNotice, ...confirm,
@@ -647,6 +652,8 @@ export class UninusWaterControlCard extends HTMLElement {
     const views = config.tanks.map((tank) => resolveTankView(config, tank, states));
     const summary = summarizeZone(config, views, states);
 
+    setText(refs.subtitle, this._config.subtitle || "");
+    refs.subtitle.hidden = !this._config.subtitle;
     setText(refs.pillTanks, `${summary.tankCount} 桶`);
     refs.pillRefill.hidden = summary.refilling === 0;
     setText(refs.pillRefill, `補水中 ${summary.refilling}`);

@@ -19,6 +19,7 @@ const bundle = await readFile(new URL("../uninus-water-control-card.js", import.
 
 const CONFIG = {
   zone_name: "示範區",
+  subtitle: "南區二號機・模擬",
   auto_master_switch: "switch.demo_auto_master",
   thresholds: {
     refill_low: "input_number.demo_refill_low",

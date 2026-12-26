@@ -78,6 +78,7 @@ export function normalizeCardConfig(raw) {
   const errors = [];
   const config = {
     zone_name: ZONE_DEFAULT_NAME,
+    subtitle: null,
     thresholds: {},
     shared_alarm_switch: null,
     auto_master_switch: null,
@@ -90,6 +91,13 @@ export function normalizeCardConfig(raw) {
     typeof src.zone_name === "string" && src.zone_name.trim()
       ? src.zone_name.trim()
       : ZONE_DEFAULT_NAME;
+
+  // v1.4.0: optional subtitle line under the card title (user-editable in
+  // the visual editor; null = hidden).
+  config.subtitle =
+    typeof src.subtitle === "string" && src.subtitle.trim()
+      ? src.subtitle.trim()
+      : null;
 
   const th = src.thresholds && typeof src.thresholds === "object" ? src.thresholds : {};
   for (const key of ["refill_low", "refill_high", "alarm_low", "alarm_high"]) {
