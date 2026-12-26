@@ -178,6 +178,58 @@ export function normalizeCardConfig(raw) {
   return { config, errors };
 }
 
+// ---- visual editor helpers (v1.1.0; pure, node-tested) ----
+//
+// The Lovelace config editor (src/editor.js) is a thin DOM layer over these
+// functions: every edit produces a NEW config object which the editor
+// dispatches as "config-changed" (detail:{config}). Empty values DELETE the
+// key so normalizeCardConfig falls back to defaults / optional semantics.
+
+const editorClone = (v) => JSON.parse(JSON.stringify(v));
+
+export function setConfigField(config, path, value) {
+  const next = editorClone(config ?? {});
+  let obj = next;
+  for (let i = 0; i < path.length - 1; i++) {
+    const k = path[i];
+    if (obj[k] == null || typeof obj[k] !== "object") obj[k] = {};
+    obj = obj[k];
+  }
+  const key = path[path.length - 1];
+  const empty = value === null || value === undefined || value === "";
+  if (empty) delete obj[key];
+  else obj[key] = value;
+  return next;
+}
+
+export function addTank(config) {
+  const next = editorClone(config ?? {});
+  const tanks = Array.isArray(next.tanks) ? next.tanks : [];
+  next.tanks = [...tanks, { name: `水桶 ${tanks.length + 1}` }];
+  return next;
+}
+
+export function removeTank(config, index) {
+  const next = editorClone(config ?? {});
+  const tanks = Array.isArray(next.tanks) ? next.tanks : [];
+  next.tanks = tanks.filter((_, i) => i !== index);
+  return next;
+}
+
+// Merge defined keys into one tank row; empty-string values delete the key.
+export function patchTank(config, index, patch) {
+  const next = editorClone(config ?? {});
+  const tanks = Array.isArray(next.tanks) ? next.tanks : [];
+  if (!tanks[index]) return next;
+  const row = { ...tanks[index] };
+  for (const [k, v] of Object.entries(patch)) {
+    if (v === null || v === undefined || v === "") delete row[k];
+    else row[k] = v;
+  }
+  next.tanks = tanks.map((t, i) => (i === index ? row : t));
+  return next;
+}
+
 // Numeric state reader: returns null for missing entities, no-reading states
 // ("unknown"/"unavailable"/""/"none") and non-numeric states ("on"/"off").
 export function readNumber(states, entityId) {

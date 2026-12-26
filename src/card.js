@@ -25,6 +25,7 @@
 // esc(); everything else uses textContent.
 
 import { STYLE } from "./style.js";
+import { EDITOR_TAG } from "./editor.js";
 import {
   buildRuleTemplate,
   detectEngine,
@@ -107,11 +108,17 @@ const GAUGE_GROUPS = [
 ];
 
 export class UninusWaterControlCard extends HTMLElement {
-  // Phase 2 has NO visual editor yet: configuration is YAML (frozen plan;
-  // the editor with entity pickers is a backlog item). Returning an
-  // unregistered editor element stalls the picker's add flow (family
-  // pitfall, rules-card v0.19.1), so getConfigElement is deliberately
-  // absent.
+  // v1.1.0: the visual config editor (src/editor.js) registers its element
+  // at bundle load; getConfigElement hands it to the Lovelace dialog. The
+  // registration check guards the family pitfall (rules-card v0.19.1): an
+  // UNREGISTERED editor element stalls the picker's add flow, so a missing
+  // registration degrades to null = the YAML editor fallback.
+  static getConfigElement() {
+    return typeof customElements !== "undefined" && customElements.get(EDITOR_TAG)
+      ? document.createElement(EDITOR_TAG)
+      : null;
+  }
+
   static getStubConfig() {
     return getStubConfig();
   }

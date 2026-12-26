@@ -138,6 +138,16 @@ admin-only 且需要卡片沒有的 entry_id 選擇器）。
 - 所有條件包在 condition group（引擎 `validate_rule` 要求）；群組 id 穩定
   （`template_id` 或實體推導），重複匯入不產生重複規則。
 
+## 視覺設定編輯器（v1.1.0）
+
+卡片實作 `getConfigElement()`：在 Lovelace 卡片編輯器中以圖形介面完成全部設定，不必手寫 YAML。
+
+- **基本**：區域名稱、規則群組 ID（template_id，選填）、自動模式開關（auto_master_switch，選填）、共用告警開關（選填）。
+- **門檻實體**：補水下／上限、警報下／上限四個實體揀選器（input_number／number）；補水門檻需成對綁定。
+- **水桶清單**：逐桶新增／刪除／修改——名稱、備註、液位感測器（必要）、補水開關、警報開關、刻度上限。
+- **即時錯誤清單**：與卡片執行時期相同的驗證規則，錯誤以繁中顯示在編輯器底部。
+- 編輯器只產生設定內容；儲存由 Lovelace 對話框執行，寫入實體發生在卡片執行時期（與滑桿相同的草稿→儲存→讀回紀律）。
+
 ## 安裝
 
 **HACS（自訂儲存庫）**：加入 `https://github.com/ivanlee1007/uninus-water-control-card`

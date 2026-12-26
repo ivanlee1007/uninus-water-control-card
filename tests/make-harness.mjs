@@ -179,6 +179,22 @@ ${bundle}
   if (params.has("tpl")) {
     setTimeout(() => el.shadowRoot.querySelector(".tpl-btn")?.click(), 100);
   }
+  // ?editor=1 mounts the visual config editor (v1.1.0) beside the card.
+  if (params.has("editor")) {
+    const ed = document.createElement("uninus-water-control-card-editor");
+    window.__edConfigs = [];
+    ed.addEventListener("config-changed", (ev) => window.__edConfigs.push(ev.detail.config));
+    ed.setConfig(${JSON.stringify(CONFIG)});
+    const wrap = document.createElement("div");
+    wrap.id = "ed-wrap";
+    wrap.style.cssText =
+      "position:fixed;top:8px;right:8px;width:560px;max-height:96vh;overflow:auto;" +
+      "background:var(--card-background-color,#fff);border-radius:14px;" +
+      "box-shadow:0 6px 28px rgba(0,0,0,.35);padding:12px;z-index:999999;";
+    wrap.append(ed);
+    document.body.append(wrap);
+    window.__ed = ed;
+  }
 })();
 </script>
 </body>

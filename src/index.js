@@ -5,11 +5,13 @@
 // prefixed registry type double-prefixes and the picker preview spins
 // forever). YAML configs must use `type: custom:uninus-water-control-card`.
 //
-// NO getConfigElement() yet: Phase 1 configures via YAML (frozen plan); the
-// visual editor (entity pickers, tank list) is a backlog item — see
-// docs/DEVELOPMENT-PLAN.zh-hant.md § 待辦與後緩.
+// v1.1.0: the visual config editor ships in this bundle (src/editor.js,
+// registered below via the import); the card exposes getConfigElement so
+// the Lovelace dialog renders entity pickers + the tank list instead of
+// dropping users into YAML.
 
 import { UninusWaterControlCard } from "./card.js";
+import "./editor.js";
 import { CARD_TYPE } from "./model.js";
 
 const TAG = CARD_TYPE;
