@@ -103,7 +103,7 @@ export const STYLE = `
   .tpl-btn:hover { border-color:var(--accent); color:var(--accent); }
   .tpl-btn:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
   .engine-line { margin-top:6px; font-size:11px; color:var(--muted); line-height:1.5; }
-  .tpl-overlay { z-index:30; }
+  .tpl-overlay { z-index:1300; }
   .tpl-dialog { width:min(560px, 92%); max-height:86%; overflow:auto; }
   .tpl-dialog textarea { width:100%; min-height:220px; margin:4px 0 10px; padding:8px; border:1px solid var(--line); border-radius:8px; background:var(--panel); color:var(--ink); font:12px/1.5 ui-monospace,Consolas,monospace; resize:vertical; }
   .tpl-notice { font-size:11px; color:var(--muted); margin-right:auto; }
@@ -125,27 +125,39 @@ export const STYLE = `
   .mode-pill:disabled { opacity:.75; }
   .mode-status { font-size:11.5px; color:var(--muted); line-height:1.4; }
   .mode-status[data-tone="warn"] { color:var(--wait); }
-  .cmd-row { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
-  /* v1.2.0: family .hp button language — flat tinted pills, no border,
-     hover brightness + press scale, focus outline (shade/rollup cards). */
-  .cmd-btn { font-size:12px; font-weight:700; letter-spacing:.3px; padding:6px 14px; min-height:30px; border-radius:999px; border:0; background:color-mix(in srgb, var(--neutral) 10%, transparent); color:var(--neutral); cursor:pointer; font-family:inherit; transition:filter .12s, transform .08s; }
-  .cmd-btn:hover:not(:disabled) { filter:brightness(1.08); }
-  .cmd-btn:active:not(:disabled) { transform:scale(.96); }
-  .cmd-btn:disabled { opacity:.55; cursor:not-allowed; }
+  /* v1.3.0: fan-card control grid — two stretched columns, the alarm-clear
+     button takes its own full-width row (fan .resume pattern). */
+  .cmd-row { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; margin-top:8px; }
+  .cmd-row .cmd-alarm { grid-column:1/-1; }
+  /* v1.3.0: fan-card button language (uninus-greenhouse-fan card.js):
+     bordered solid-surface buttons, 44px min tap height, radius 8, icon +
+     label centered; emphasis = border+text color (the fan's .selected
+     pattern); armed keeps the amber pulse. */
+  .cmd-btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:44px; padding:7px 11px; min-width:0; border:1px solid var(--line); border-radius:8px; background:var(--panel); color:var(--ink); font-family:inherit; font-size:13px; font-weight:650; cursor:pointer; }
+  .cmd-btn:disabled { opacity:.45; cursor:not-allowed; }
   .cmd-btn:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
-  .cmd-btn.cmd-start:not(:disabled) { background:color-mix(in srgb, var(--good) 16%, transparent); color:var(--good); }
+  .cmd-btn .cmd-icon { width:16px; height:16px; flex:0 0 16px; }
+  .cmd-btn span { white-space:nowrap; }
+  .cmd-btn.cmd-start:not(:disabled) { border-color:var(--good); color:var(--good); }
   /* dark accent (#15638d) is too dim for button text on dark cards — use the
      same bright blue the dark dirty-pill uses. */
-  .shell[data-dark] .cmd-btn.cmd-start:not(:disabled) { background:color-mix(in srgb, #57b8e6 16%, transparent); color:#7fd4f7; }
-  .cmd-btn.cmd-stop:not(:disabled) { background:color-mix(in srgb, var(--high) 14%, transparent); color:var(--high); }
-  .cmd-btn.armed { background:color-mix(in srgb, var(--wait) 18%, transparent); color:var(--wait); animation:arm-pulse 1s ease-in-out infinite; }
+  .shell[data-dark] .cmd-btn.cmd-start:not(:disabled) { border-color:#57b8e6; color:#7fd4f7; }
+  .cmd-btn.cmd-stop:not(:disabled) { border-color:var(--high); color:var(--high); }
+  .cmd-btn.armed { border-color:var(--wait); color:var(--wait); background:color-mix(in srgb, var(--wait) 12%, transparent); animation:arm-pulse 1s ease-in-out infinite; }
+  @container water-console (max-width:480px) {
+    .cmd-btn { padding:6px 6px; font-size:11.5px; min-height:40px; }
+    .cmd-btn .cmd-icon { width:14px; height:14px; flex-basis:14px; }
+  }
   @keyframes arm-pulse { 50% { box-shadow:0 0 0 4px color-mix(in srgb, var(--wait) 30%, transparent); } }
   .cmd-btn.busy { opacity:.6; cursor:progress; }
   .cmd-status { margin:5px 2px 0; font-size:11px; color:var(--muted); line-height:1.45; min-height:1em; }
   .cmd-status:empty { display:none; margin:0; }
   .cmd-status[data-tone="warn"] { color:var(--wait); }
   .shell { position:relative; }
-  .confirm-overlay { position:absolute; inset:0; z-index:20; display:grid; place-items:center; border-radius:16px; }
+  /* v1.3.0: viewport-level modal (position:fixed) — an absolute overlay can
+     be clipped or stacked under dashboard wrappers; fixed + high z-index is
+     the standard dialog layer and always visible. */
+  .confirm-overlay { position:fixed; inset:0; z-index:1300; display:grid; place-items:center; padding:16px; }
   .confirm-backdrop { position:absolute; inset:0; background:color-mix(in srgb, var(--ink) 45%, transparent); border-radius:16px; }
   .confirm-dialog { position:relative; z-index:1; width:min(340px, 88%); padding:14px; border-radius:12px; background:var(--card); border:1px solid var(--panel-line); box-shadow:0 10px 34px rgba(0,0,0,.32); }
   .confirm-dialog h3 { margin:0 0 6px; font-size:14px; color:var(--ink); }

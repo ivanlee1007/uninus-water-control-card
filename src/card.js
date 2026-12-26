@@ -73,6 +73,12 @@ const setText = (node, value) => {
   if (node.textContent !== value) node.textContent = value;
 };
 
+const CMD_ICON_SVG = {
+  "refill-on": '<svg class="cmd-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m8 5 11 7-11 7Z"/></svg>',
+  "refill-off": '<svg class="cmd-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>',
+  "alarm-off": '<svg class="cmd-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>',
+};
+
 const DROP_SVG =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#08B4EE" d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>';
 
@@ -368,6 +374,19 @@ export class UninusWaterControlCard extends HTMLElement {
       if (tone) this._refs.modeStatus.dataset.tone = tone;
       else delete this._refs.modeStatus.dataset.tone;
     }
+    // v1.3.0: transient success/failure toasts self-clear after 6 s so a
+    // stale "已切換為…" line can never be misread as the current state;
+    // warnings (mode unknown, disconnect) stay until resolved.
+    if (this._modeToastTimer) clearTimeout(this._modeToastTimer);
+    this._modeToastTimer = null;
+    if (text && !tone) {
+      this._modeToastTimer = setTimeout(() => {
+        this._modeToastTimer = null;
+        if (this._modeStatusText && this._modeStatusText.text === text) {
+          this._setModeStatus("");
+        }
+      }, 6000);
+    }
   }
 
   // Poll observed states until entityId reads `expected` (or timeout).
@@ -589,7 +608,10 @@ export class UninusWaterControlCard extends HTMLElement {
       btn.type = "button";
       btn.dataset.cmd = key;
       btn.hidden = true;
-      btn.textContent = label;
+      btn.innerHTML = CMD_ICON_SVG[key]; // static constant — safe
+      const span = element("span");
+      span.textContent = label;
+      btn.append(span);
       btn.addEventListener("click", () => this._onCommandClick(tank.id, key));
       cmds.append(btn);
       return btn;
@@ -597,7 +619,7 @@ export class UninusWaterControlCard extends HTMLElement {
     const buttons = {
       refillOn: mkBtn("refill-on", tank.refill_switch ? "啟動補水" : "啟動補水", "cmd-start"),
       refillOff: mkBtn("refill-off", "停止補水", "cmd-stop"),
-      alarmOff: mkBtn("alarm-off", "解除警報", "cmd-stop"),
+      alarmOff: mkBtn("alarm-off", "解除警報", "cmd-stop cmd-alarm"),
     };
     cmds.hidden = true;
     host.append(cmds, status);
@@ -827,7 +849,7 @@ export class UninusWaterControlCard extends HTMLElement {
         btn.disabled = !cmd.enabled || flight !== undefined;
         btn.classList.toggle("armed", Boolean(armed));
         btn.classList.toggle("busy", busy);
-        setText(btn, armed ? "再按一次確認啟動" : cmd.label);
+        setText(btn.querySelector("span"), armed ? "再按一次確認啟動" : cmd.label);
         btn.title = !cmd.enabled
           ? (mode === MODE.AUTO ? "自動模式下由引擎控制，手動按鈕停用"
             : mode === MODE.UNKNOWN ? "模式未知：無法證明引擎未在驅動"
