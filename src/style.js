@@ -65,11 +65,11 @@ export const STYLE = `
   .zone-titles { min-width:0; flex:1; }
   .zone-subtitle { margin:3px 0 0; font-size:12.5px; color:var(--muted); line-height:1.45; overflow-wrap:anywhere; }
   .zone-pills { display:flex; gap:6px; flex-wrap:wrap; margin-left:auto; }
-  .tanks { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr)); gap:12px; margin-top:10px; }
+  .tanks { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr)); gap:12px; margin-top:10px; }
   .tank {
-    background:var(--panel); border:1px solid var(--panel-line); border-radius:14px; padding:14px 16px; min-width:0;
+    background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px 16px; min-width:0;
     display:flex; flex-direction:column;
-    box-shadow:0 1px 3px rgba(35,48,68,.05);
+    box-shadow:0 1px 2px rgba(35,48,68,.05), 0 12px 28px -16px rgba(35,48,68,.14);
   }
   .tank-top { display:flex; align-items:flex-start; gap:9px; }
   .tank-title { min-width:0; flex:1; display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; }
@@ -99,7 +99,6 @@ export const STYLE = `
   .value[data-tone="unknown"] { color:var(--muted); }
   .chips { display:flex; gap:6px; flex-wrap:wrap; font-size:10.5px; color:var(--muted); }
   .chip { border:1px solid var(--line); border-radius:6px; padding:2px 7px; background:var(--card); }
-  .switchrow { display:flex; gap:6px; flex-wrap:wrap; font-size:10.5px; color:var(--muted); }
   .sw { border:1px solid var(--line); border-radius:6px; padding:2px 7px; background:var(--card); }
   .sw.on { color:var(--good); border-color:color-mix(in srgb, var(--good) 35%, transparent); background:var(--good-bg); }
   .sw.alarm { color:var(--high); border-color:color-mix(in srgb, var(--high) 35%, transparent); background:var(--high-bg); }
@@ -269,6 +268,7 @@ export const STYLE = `
     88% { opacity:.5; }
     100% { bottom:94%; transform:translateX(-2px); opacity:0; } }
   .ripple { position:absolute; left:0; right:0; top:-6px; height:12px; border-radius:50%; z-index:1;
+    border-top:2px solid rgba(255,255,255,.65);
     background:radial-gradient(ellipse at 50% 38%,#c9f4f1,var(--vt) 74%);
     box-shadow:inset 0 -2px 3px rgba(0,0,0,.22),0 1px 0 rgba(255,255,255,.45);
     animation:surface-sheen 3s ease-in-out infinite alternate;

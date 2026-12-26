@@ -585,14 +585,14 @@ export class UninusWaterControlCard extends HTMLElement {
 
     // v1.5.0 (design 006): chips + switch-state row replace the old
     // relation tail text and the switch-lines paragraph.
+    // v1.5.3 (design fidelity): one wrapping meta row — level/scale chips
+    // plus refill/alarm switch states side by side (mock density).
     const chips = element("p", "chips");
     const chipLevel = element("span", "chip");
     const chipScale = element("span", "chip");
-    chips.append(chipLevel, chipScale);
-    const switchRow = element("p", "switchrow");
     const swRefill = element("span", "sw");
     const swAlarm = element("span", "sw");
-    switchRow.append(swRefill, swAlarm);
+    chips.append(chipLevel, chipScale, swRefill, swAlarm);
 
     // Phase 4: per-tank engine badge row (engine-hit info only — the water
     // animation keys off observed switch states, never off these).
@@ -631,7 +631,7 @@ export class UninusWaterControlCard extends HTMLElement {
     const vesselCol = element("div", "vessel-col");
     vesselCol.append(vessel);
     const info = element("div", "tank-info");
-    info.append(top, reading, chips, switchRow, engineLine, cmds, status);
+    info.append(top, reading, chips, engineLine, cmds, status);
     body.append(vesselCol, info);
     host.append(body);
     grid.append(host);
