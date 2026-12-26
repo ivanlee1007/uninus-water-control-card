@@ -75,7 +75,6 @@ export const STYLE = `
   .tank-title { min-width:0; flex:1; display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; }
   .tank-title .note { margin-top:2px; flex-basis:100%; }
   .tank-pills { display:flex; gap:5px; flex-wrap:wrap; justify-content:flex-start; }
-}
   /* margin-top:auto pins the vessel row to the card bottom so cylinders in
      one grid row stay top-aligned even when note text wraps to different
      line counts per card (harness visual-review defect, 2026-12-26).
