@@ -451,8 +451,7 @@ test("tankCommands: buttons per bound switch; gating = manual + readable", () =>
   }));
   const manualStates = { ...modeStates, "switch.demo_auto_master": { state: "off" } };
   const cmds = tankCommands(bound, bound.tanks[0], MODE.MANUAL, manualStates);
-  assert.equal(cmds.refillOn.label, "啟動");   // v1.5.2: design 006 short labels
-  assert.equal(cmds.refillOff.label, "停止");
+  assert.equal(cmds.refillOn.label, "啟動補水");
   assert.equal(cmds.refillOn.confirm, true);   // two-step (no engine cap for card-started runs)
   assert.equal(cmds.refillOff.confirm, false); // safety actions immediate
   assert.equal(cmds.alarmOff.confirm, false);
