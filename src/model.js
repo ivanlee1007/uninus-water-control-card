@@ -81,6 +81,7 @@ export function normalizeCardConfig(raw) {
     thresholds: {},
     shared_alarm_switch: null,
     auto_master_switch: null,
+    template_id: null,
     tanks: [],
   };
   const src = raw && typeof raw === "object" ? raw : {};
@@ -122,6 +123,18 @@ export function normalizeCardConfig(raw) {
     const problem = entityProblem(ams, SWITCH_DOMAINS, "自動模式開關（auto_master）");
     if (problem) errors.push(problem);
     else config.auto_master_switch = ams;
+  }
+
+  // Phase 4: optional stable id for the generated rule-group template
+  // (engine GROUP_ID_RE: ^[a-z0-9_]{1,64}$). Invalid values fall back to
+  // derivation from bound entities and raise a config error.
+  const tid = src.template_id;
+  if (tid !== undefined && tid !== null && tid !== "") {
+    if (typeof tid === "string" && /^[a-z0-9_]{1,64}$/.test(tid)) {
+      config.template_id = tid;
+    } else {
+      errors.push(`template_id 必須是 1–64 個小寫英數或底線字元（引擎群組 id 規則）：${String(tid)}`);
+    }
   }
 
   const tanks = Array.isArray(src.tanks) ? src.tanks : [];

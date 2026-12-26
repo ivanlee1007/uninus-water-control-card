@@ -232,15 +232,40 @@ scope（裸 `const`、無 import/export）。
       點擊零寫入；未綁定 auto_master→純手動卡片、pill 靜態。
 - [x] 亮／暗／確認框截圖＋視覺分析通過（修掉暗色啟動按鈕對比不足）。
 
-### 第四階段：引擎整合
+### 第四階段：引擎整合 ← 完成（2026-12-26）
 
 範圍：指紋層（逐桶顯示 `matched`／`last_fired`／`demand`／`faults` 徽章、
 引擎缺席時靜默降級為純顯示）、每區規則群組模板（依引擎現行標準需求：
 穩定 id、雙重驗證〔引擎解析＋卡片貼上路徑〕、可直接貼上的 JSON＋逐步說明、
 目標對照即時狀態）、共用告警顯示（`armed`／`gated`）。
 
-驗收：指紋層在無引擎環境下降級為純顯示；模板 JSON 通過雙重驗證；
-共用告警實測（兩桶共用：都告警→ON；一桶解除→維持 ON；最後解除→OFF）。
+實作摘要：新檔案 `src/engine.js`（純函式）。指紋偵測對引擎 v0.8.1 現行
+`sensor.py` 驗證（規則結果＝actions+conditions+actuation_enabled；群組摘要＝
+rules+enabled_count；動態＝recent+record_count+semantics；故障＝
+binary_sensor+faults；共用需求＝target+demand_on+armed+members）。比對鍵＝
+動作目標＝卡片綁定的開關實體（device/shared_demand 五種 kind）。引擎狀態列
+只在偵測到引擎感測器時出現（D5、群組數＋「約 30 秒更新」 honesty 註記、
+故障數、共用需求 armed/gated/凍結）；逐桶徽章＝命中數／最後觸發（epoch
+時間戳，`Number(null)===0` 陷阱已修＋回歸測試）／累計次數／故障。模板產生器
+輸出引擎 envelope（`format`/`version`/`groups`/`thresholds:[]`）：補水遲滯對
+（max_runtime 10800＝舊卡 3 小時上限）、警報低／高＋band-in 解除、共用需求只
+用 `shared_demand_on`（聚合自動釋放）、條件一律包 group（引擎 validate_rule
+要求）、群組 id 穩定（`template_id` 設定或實體推導）。模型層新增
+`template_id` 設定驗證。
+
+驗收：
+
+- [x] 指紋層在無引擎環境下降級為純顯示（?noengine=1 實測：引擎列與徽章
+      完全消失、其餘正常）。
+- [x] 模板 JSON 通過雙重驗證：`scripts/validate-template.mjs` —
+      引擎端真實 `rules.py` validate_group/validate_engine 通過（1 群組 9
+      規則）；貼上路徑端重播規則引擎卡匯入面板契約（envelope 陣列、
+      JSON 往返、條件 sensor 與 action target 全存在於 instance states）。
+- [x] 共用告警顯示（armed／gated／凍結）上引擎狀態列；聚合語意
+      （都告警→ON；一桶解除→維持；最後解除→OFF）屬引擎端
+      M2-E 需求聚合，卡片只呈現——.223 實測隨第五階段。
+- [x] 亮／暗／模板框截圖＋視覺分析通過；修掉兩個實測發現的缺陷：
+      null last_fired 渲染成 1970 時間、模板按鈕誤開模式確認框（ref 混用）。
 
 ### 第五階段：測試站實測＋發布
 

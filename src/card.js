@@ -26,6 +26,12 @@
 
 import { STYLE } from "./style.js";
 import {
+  buildRuleTemplate,
+  detectEngine,
+  fmtEpochTime,
+  matchEngine,
+} from "./engine.js";
+import {
   MODE,
   MODE_LABEL,
   canOperate,
@@ -134,6 +140,9 @@ export class UninusWaterControlCard extends HTMLElement {
     this._cmdNotice = new Map();  // tankId -> {text, tone}
     this._armed = null;         // {tankId, action, timer} two-step arm
     this._modeConfirm = null;   // dialog open state
+    // Phase 4 state (engine fingerprint layer — display only).
+    this._engine = null;        // matchEngine view (null = no engine)
+    this._tplOpen = false;      // rule-template dialog open state
   }
 
   setConfig(config) {
@@ -151,6 +160,7 @@ export class UninusWaterControlCard extends HTMLElement {
     this._cmdFlights = new Map();
     this._cmdNotice = new Map();
     this._closeModeConfirm(false);
+    this._closeTemplate();
     this._build();
   }
 
@@ -207,6 +217,21 @@ export class UninusWaterControlCard extends HTMLElement {
     const confirm = this._buildModeConfirm();
     shell.append(confirm.overlay);
 
+    // Phase 4: engine status row (visible ONLY when engine sensors are
+    // detected — silent degradation to pure display otherwise) + the
+    // rule-template button (generated from the card config itself).
+    const engineRow = element("div", "engine-row");
+    engineRow.hidden = true;
+    const engineChips = element("span", "engine-chips");
+    const tplBtn = element("button", "tpl-btn");
+    tplBtn.type = "button";
+    setText(tplBtn, "規則模板");
+    tplBtn.hidden = true;
+    tplBtn.addEventListener("click", () => this._openTemplate());
+    engineRow.append(engineChips, tplBtn);
+    shell.append(engineRow);
+    const tpl = this._buildTemplateDialog();
+
     const notice = element("div", "notice");
     notice.hidden = true;
     shell.append(notice);
@@ -220,9 +245,14 @@ export class UninusWaterControlCard extends HTMLElement {
     const grid = element("div", "tanks");
     shell.append(grid);
 
+    shell.append(tpl.overlay);
+    this._tplJson = buildRuleTemplate(this._config);
+    tplBtn.hidden = !this._tplJson;
     this._refs = {
       zoneTitle, pillTanks, pillRefill, pillAlarm, pillShared, notice, meta, grid,
-      modePill, modeStatus, ...confirm,
+      modePill, modeStatus, engineRow, engineChips, tplBtn,
+      tplOverlay: tpl.overlay, area: tpl.area, copyBtn: tpl.copyBtn,
+      tplNotice: this._tplNotice, ...confirm,
     };
     this._slots = this._config.tanks.map((tank) => this._newTank(tank, grid));
     this._update();
@@ -530,6 +560,12 @@ export class UninusWaterControlCard extends HTMLElement {
     const switchLines = element("p", "switch-lines");
     host.append(switchLines);
 
+    // Phase 4: per-tank engine badge row (engine-hit info only — the water
+    // animation keys off observed switch states, never off these).
+    const engineLine = element("p", "engine-line");
+    engineLine.hidden = true;
+    host.append(engineLine);
+
     // Phase 3: manual command row (per-tank switches; MODE is per-card).
     // Buttons are always built for bound switches; paint decides enabled /
     // hidden / armed state. START (refill-on) is two-step confirm: the card
@@ -560,7 +596,7 @@ export class UninusWaterControlCard extends HTMLElement {
     return {
       host, title, note, pillRun, pillAlarm,
       vessel, water, markers, value, unit, relation, switchLines,
-      cmds, buttons, status, tank,
+      cmds, buttons, status, engineLine, tank,
     };
   }
 
@@ -593,6 +629,136 @@ export class UninusWaterControlCard extends HTMLElement {
     this._paintThresholds();
     this._paintMode(states);
     this._paintCommands(states);
+    this._paintEngine(states);
+  }
+
+  // ---- Phase 4: engine fingerprint paint (display only) -------------------
+
+  _paintEngine(states) {
+    const refs = this._refs;
+    if (!refs) return;
+    const engine = matchEngine(this._config, detectEngine(states));
+    this._engine = engine.present ? engine : null;
+    refs.engineRow.hidden = !engine.present;
+    if (!engine.present) {
+      for (const slot of this._slots) {
+        slot.engineLine.hidden = true;
+        setText(slot.engineLine, "");
+      }
+      return;
+    }
+    // Zone chips: D5, groups, faults, shared demand (armed/gated).
+    const chips = [];
+    if (engine.d5 === false) chips.push({ text: "引擎暫停（D5 關）", tone: "warn" });
+    // should_poll sensors (~30 s self-heal): never claim real-time.
+    chips.push({ text: `規則群組 ${engine.groups}・約 30 秒更新`, tone: "" });
+    if (engine.faultCount > 0) chips.push({ text: `故障 ${engine.faultCount}`, tone: "warn" });
+    if (engine.shared) {
+      const s = engine.shared;
+      chips.push({
+        text: `共用需求 ${s.on ? "開" : "關"}${s.gated ? "・凍結" : s.armed ? "・已武裝" : "・未武裝"}`,
+        tone: s.gated ? "warn" : "",
+      });
+    }
+    refs.engineChips.innerHTML = "";
+    for (const c of chips) {
+      const chip = element("span", `engine-chip${c.tone === "warn" ? " warn" : ""}`);
+      setText(chip, c.text);
+      refs.engineChips.append(chip);
+    }
+    // Per-tank badges.
+    for (const slot of this._slots) {
+      const info = engine.tanks[slot.tank.id];
+      if (!info || !info.ruleCount) {
+        slot.engineLine.hidden = true;
+        setText(slot.engineLine, "");
+        continue;
+      }
+      const parts = [`引擎 ${info.matchedCount}/${info.ruleCount} 規則命中`];
+      if (info.lastFired !== null) {
+        const t = fmtEpochTime(info.lastFired);
+        if (t) parts.push(`最後觸發 ${t}`);
+      }
+      if (info.firedCount > 0) parts.push(`累計 ${info.firedCount} 次`);
+      if (info.faults.length) parts.push(`故障 ${info.faults.length}`);
+      parts.push("（引擎記錄僅證明規則觸發）");
+      setText(slot.engineLine, parts.join(" ・ "));
+      slot.engineLine.hidden = false;
+    }
+  }
+
+  // ---- Phase 4: rule-template dialog --------------------------------------
+
+  _buildTemplateDialog() {
+    const overlay = element("div", "confirm-overlay tpl-overlay");
+    overlay.hidden = true;
+    const backdrop = element("div", "confirm-backdrop");
+    const dialog = element("div", "confirm-dialog tpl-dialog");
+    dialog.setAttribute("role", "dialog");
+    dialog.setAttribute("aria-modal", "true");
+    dialog.setAttribute("aria-label", "規則模板");
+    const title = element("h3");
+    setText(title, "規則模板（每區一個規則群組）");
+    const help = element("p");
+    setText(
+      help,
+      "規則直接參照本卡片綁定的同一批實體（門檻實體是單一真相來源）。" +
+        "使用方式：複製下方 JSON → 規則引擎卡「資料」分頁的匯入區貼上 → 預覽匯入。" +
+        "匯入後請將新群組的自動控制開關綁定到本卡片設定的 auto_master_switch。",
+    );
+    const area = element("textarea");
+    area.readOnly = true;
+    area.spellcheck = false;
+    area.setAttribute("aria-label", "規則模板 JSON");
+    const actions = element("div", "confirm-actions");
+    const copy = element("button", "tpl-copy");
+    copy.type = "button";
+    setText(copy, "複製 JSON");
+    const close = element("button");
+    close.type = "button";
+    setText(close, "關閉");
+    const notice = element("span", "tpl-notice");
+    notice.setAttribute("role", "status");
+    this._tplNotice = notice;
+    copy.addEventListener("click", () => this._copyTemplate(notice));
+    close.addEventListener("click", () => this._closeTemplate());
+    backdrop.addEventListener("click", () => this._closeTemplate());
+    actions.append(notice, copy, close);
+    dialog.append(title, help, area, actions);
+    overlay.append(backdrop, dialog);
+    return { overlay, area, copyBtn: copy };
+  }
+
+  _openTemplate() {
+    if (!this._tplJson || !this._refs?.area) return;
+    this._tplOpen = true;
+    setText(this._refs.area, JSON.stringify(this._tplJson, null, 2));
+    setText(this._refs.tplNotice, "");
+    delete this._refs.tplNotice.dataset.tone;
+    // NOTE: _refs.overlay is the MODE-CONFIRM overlay; the template dialog
+    // has its own ref (tplOverlay) — mixing them up opens the wrong dialog.
+    this._refs.tplOverlay.hidden = false;
+    this._refs.copyBtn?.focus?.();
+  }
+
+  _closeTemplate() {
+    this._tplOpen = false;
+    if (this._refs?.tplOverlay) this._refs.tplOverlay.hidden = true;
+  }
+
+  async _copyTemplate(notice) {
+    const text = this._refs?.area?.value ?? "";
+    try {
+      await navigator.clipboard.writeText(text);
+      setText(notice, "已複製。");
+    } catch {
+      // Clipboard API unavailable (http contexts / permissions): select the
+      // text so Ctrl+C still works — honest fallback, no fake success.
+      this._refs.area.focus();
+      this._refs.area.select();
+      setText(notice, "無法自動複製——已全選，請按 Ctrl+C。", "warn");
+      notice.dataset.tone = "warn";
+    }
   }
 
   // ---- Phase 3: mode pill + manual command paint ---------------------------

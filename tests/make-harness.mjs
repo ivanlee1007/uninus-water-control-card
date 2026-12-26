@@ -68,6 +68,47 @@ const STATES = {
   "switch.demo_tank2_refill": { state: "off", attributes: {} },
   "switch.demo_shared_alarm": { state: "off", attributes: {} },
   "switch.demo_auto_master": { state: "off", attributes: {} },
+  // Phase 4 fake engine sensors (shapes mirror engine v0.8.1 sensor.py).
+  "sensor.demo_engine_group": {
+    state: "1/2",
+    attributes: {
+      group_id: "demo_group", name: "示範區補水控制", enabled: true, auto_master: true,
+      locked: false,
+      rules: [
+        { id: "demo_r1", name: "示範桶一 補水啟動", enabled: true, lane: "control", trigger: "level", matched: true, last_fired: 1798000000.5, fired_count: 3 },
+        { id: "demo_r2", name: "示範桶二 補水啟動", enabled: true, lane: "control", trigger: "level", matched: false, last_fired: null, fired_count: 0 },
+      ],
+      matched: 1, enabled_count: 2, referenced_sensors: [], faults: [],
+      actuation_enabled: true, semantics: {},
+    },
+  },
+  "sensor.demo_engine_rule1": {
+    state: "match",
+    attributes: {
+      rule_id: "demo_r1", group_id: "demo_group", group: "示範區補水控制",
+      lane: "control", trigger: "level", cooldown: 180, matched: true,
+      conditions: [], actions: [{ kind: "device_turn_on", target: "switch.demo_tank1_refill" }],
+      last_fired: 1798000000.5, fired_count: 3, actuation_enabled: true,
+    },
+  },
+  "sensor.demo_engine_rule2": {
+    state: "no_match",
+    attributes: {
+      rule_id: "demo_r2", group_id: "demo_group", group: "示範區補水控制",
+      lane: "control", trigger: "level", cooldown: 180, matched: false,
+      conditions: [], actions: [{ kind: "device_turn_on", target: "switch.demo_tank2_refill" }],
+      last_fired: null, fired_count: 0, actuation_enabled: true,
+    },
+  },
+  "sensor.demo_engine_demand": {
+    state: "off",
+    attributes: {
+      target: "switch.demo_shared_alarm", group_id: "demo_group", group: "示範區補水控制",
+      members: [{ rule_id: "demo_r3", rule: "共用警報", matched: false }],
+      demand_on: false, armed: true, gated: false, suppressed_reported: false,
+      actuation_enabled: true,
+    },
+  },
 };
 
 const html = `<!doctype html>
@@ -94,6 +135,13 @@ ${bundle}
   // Fake HA: callService writes back into the fake states after a short
   // delay so the save → readback-confirm flow is exercisable offline.
   const states = ${JSON.stringify(STATES)};
+  // ?noengine=1 strips the fake engine sensors — proves the silent
+  // degradation to pure display (Phase 4 acceptance).
+  if (params.has("noengine")) {
+    for (const k of Object.keys(states)) {
+      if (k.startsWith("sensor.demo_engine_")) delete states[k];
+    }
+  }
   window.__harnessCalls = [];
   const hass = {
     states,
@@ -126,6 +174,10 @@ ${bundle}
   }
   if (params.has("dialog")) {
     setTimeout(() => el.shadowRoot.querySelector(".mode-pill")?.click(), 100);
+  }
+  // ?tpl=1 opens the rule-template dialog (visual check only).
+  if (params.has("tpl")) {
+    setTimeout(() => el.shadowRoot.querySelector(".tpl-btn")?.click(), 100);
   }
 })();
 </script>

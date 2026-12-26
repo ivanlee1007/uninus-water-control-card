@@ -95,6 +95,21 @@ export const STYLE = `
   .relation[data-tone="limit"] { color:var(--low); }
   .relation[data-tone="unknown"] { color:var(--wait); }
   .switch-lines { margin-top:2px; font-size:11.5px; color:var(--muted); line-height:1.7; overflow-wrap:anywhere; }
+  /* ---- Phase 4: engine status row + per-tank badges + template dialog ---- */
+  .engine-row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:6px 2px 0; }
+  .engine-chips { display:inline-flex; gap:6px; flex-wrap:wrap; }
+  .engine-chip { font-size:11px; font-weight:650; color:var(--muted); background:var(--panel); border:1px solid var(--panel-line); border-radius:999px; padding:2px 9px; white-space:nowrap; }
+  .engine-chip.warn { color:var(--wait); border-color:var(--wait); background:var(--wait-bg); }
+  .tpl-btn { margin-left:auto; min-height:28px; font-size:11.5px; font-weight:700; padding:3px 11px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--ink); cursor:pointer; }
+  .tpl-btn:hover { border-color:var(--accent); color:var(--accent); }
+  .tpl-btn:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .engine-line { margin-top:6px; font-size:11px; color:var(--muted); line-height:1.5; }
+  .tpl-overlay { z-index:30; }
+  .tpl-dialog { width:min(560px, 92%); max-height:86%; overflow:auto; }
+  .tpl-dialog textarea { width:100%; min-height:220px; margin:4px 0 10px; padding:8px; border:1px solid var(--line); border-radius:8px; background:var(--panel); color:var(--ink); font:12px/1.5 ui-monospace,Consolas,monospace; resize:vertical; }
+  .tpl-notice { font-size:11px; color:var(--muted); margin-right:auto; }
+  .tpl-notice[data-tone="warn"] { color:var(--wait); }
+  .confirm-actions button.tpl-copy { background:var(--accent); border-color:var(--accent); color:#fff; }
   /* ---- Phase 3: mode pill + per-tank manual commands + confirm dialog ---- */
   .mode-row { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:8px 2px 0; }
   .mode-pill { display:inline-flex; align-items:center; gap:6px; min-height:32px; padding:4px 14px; border-radius:999px; border:1px solid var(--line); background:var(--panel); color:var(--ink); font-size:12.5px; font-weight:750; cursor:default; }
