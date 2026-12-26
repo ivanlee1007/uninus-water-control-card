@@ -1,6 +1,6 @@
 {
   "name": "uninus-water-control-card",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "UNiNUS greenhouse water-control Lovelace card: tank animations, level and threshold display; control logic lives in the UNiNUS greenhouse rule engine",
   "type": "module",
   "main": "uninus-water-control-card.js",

@@ -214,13 +214,18 @@ export class UninusWaterControlCard extends HTMLElement {
     // manual label when unbound) + honest confirmation dialog for the
     // auto→manual switch (shade-card precedent: turn_off confirms first,
     // turn_on is immediate).
-    const modeRow = element("div", "mode-row");
+    // v1.2.0: the mode pill joins the zone-pills cluster (top right, next to
+    // the status pills, same metrics); the old standalone row now carries only
+    // the honest mode-status sentence and hides itself while empty.
     const modePill = element("button", "mode-pill");
     modePill.type = "button";
     const modeStatus = element("span", "mode-status");
     modePill.addEventListener("click", () => this._onModePillClick());
-    modeRow.append(modePill, modeStatus);
+    const modeRow = element("div", "mode-row");
+    modeRow.hidden = true;
+    modeRow.append(modeStatus);
     shell.append(modeRow);
+    pills.insertBefore(modePill, pills.firstChild);
     const confirm = this._buildModeConfirm();
     shell.append(confirm.overlay);
 
@@ -243,9 +248,6 @@ export class UninusWaterControlCard extends HTMLElement {
     notice.hidden = true;
     shell.append(notice);
 
-    const meta = element("p", "zone-meta");
-    shell.append(meta);
-
     this._thr = this._buildThresholds();
     shell.append(this._thr.details);
 
@@ -256,8 +258,8 @@ export class UninusWaterControlCard extends HTMLElement {
     this._tplJson = buildRuleTemplate(this._config);
     tplBtn.hidden = !this._tplJson;
     this._refs = {
-      zoneTitle, pillTanks, pillRefill, pillAlarm, pillShared, notice, meta, grid,
-      modePill, modeStatus, engineRow, engineChips, tplBtn,
+      zoneTitle, pillTanks, pillRefill, pillAlarm, pillShared, notice, grid,
+      modePill, modeStatus, modeRow, engineRow, engineChips, tplBtn,
       tplOverlay: tpl.overlay, area: tpl.area, copyBtn: tpl.copyBtn,
       tplNotice: this._tplNotice, ...confirm,
     };
@@ -360,6 +362,7 @@ export class UninusWaterControlCard extends HTMLElement {
 
   _setModeStatus(text, tone = "") {
     this._modeStatusText = { text, tone };
+    if (this._refs?.modeRow) this._refs.modeRow.hidden = !text;
     if (this._refs?.modeStatus) {
       setText(this._refs.modeStatus, text);
       if (tone) this._refs.modeStatus.dataset.tone = tone;
@@ -631,7 +634,6 @@ export class UninusWaterControlCard extends HTMLElement {
     setText(refs.pillShared, "共用告警中");
 
     this._updateNotice();
-    setText(refs.meta, this._metaText(summary));
     views.forEach((view, index) => this._paintTank(this._slots[index], view));
     this._paintThresholds();
     this._paintMode(states);
@@ -802,7 +804,7 @@ export class UninusWaterControlCard extends HTMLElement {
       // The switch became readable again — the unknown warning is stale.
       this._setModeStatus("");
     } else if (!this._modeStatusText) {
-      setText(refs.modeStatus, bound ? "" : "未綁定自動模式開關：純手動卡片。");
+      this._setModeStatus(bound ? "" : "未綁定自動模式開關：純手動卡片。");
     }
   }
 
@@ -926,21 +928,6 @@ export class UninusWaterControlCard extends HTMLElement {
       notice.hidden = true;
       notice.innerHTML = "";
     }
-  }
-
-  _metaText(summary) {
-    const parts = [];
-    const pair = (label, low, high) => {
-      if (Number.isFinite(low) && Number.isFinite(high)) {
-        parts.push(`${label}：下 ${fmtBadge(low)} m ・ 上 ${fmtBadge(high)} m`);
-      }
-    };
-    pair("補水門檻", summary.refillLow, summary.refillHigh);
-    pair("告警門檻", summary.alarmLow, summary.alarmHigh);
-    if (summary.sharedAlarm !== null) {
-      parts.push(`共用告警開關：${switchLabel(summary.sharedAlarm)}`);
-    }
-    return parts.length ? parts.join("｜") : "門檻與共用開關尚未綁定（見 README 設定說明）";
   }
 
   // Per-tank paint — ported update logic from the old card's helpers:

@@ -58,10 +58,9 @@ export const STYLE = `
   .zone-head { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; margin:2px 2px 4px; }
   .zone-head h2 { color:var(--ink); font-size:23px; line-height:1.2; font-weight:800; letter-spacing:-.01em; overflow-wrap:anywhere; }
   .zone-pills { display:flex; gap:6px; flex-wrap:wrap; margin-left:auto; }
-  .zone-meta { margin:0 2px 2px; font-size:11.5px; color:var(--muted); line-height:1.6; overflow-wrap:anywhere; }
   .tanks { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr)); gap:12px; margin-top:10px; }
   .tank {
-    background:var(--card); border:1px solid var(--line); border-radius:15px; padding:13px 14px 14px; min-width:0;
+    background:var(--card); border:1px solid var(--line); border-radius:15px; padding:13px 14px 12px; min-width:0;
     display:flex; flex-direction:column;
     box-shadow:0 1px 3px rgba(20,40,55,.06),0 8px 24px rgba(20,40,55,.035);
   }
@@ -111,31 +110,39 @@ export const STYLE = `
   .tpl-notice[data-tone="warn"] { color:var(--wait); }
   .confirm-actions button.tpl-copy { background:var(--accent); border-color:var(--accent); color:#fff; }
   /* ---- Phase 3: mode pill + per-tank manual commands + confirm dialog ---- */
-  .mode-row { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:8px 2px 0; }
-  .mode-pill { display:inline-flex; align-items:center; gap:6px; min-height:32px; padding:4px 14px; border-radius:999px; border:1px solid var(--line); background:var(--panel); color:var(--ink); font-size:12.5px; font-weight:750; cursor:default; }
-  .mode-pill:before { content:""; width:8px; height:8px; border-radius:50%; background:var(--neutral); flex:none; }
+  .mode-row { display:flex; align-items:center; margin:4px 2px 0; }
+  /* v1.2.0: mode pill lives in the zone-pills cluster (top right) and matches
+     the status pills' metrics exactly — same font/padding/radius, no border;
+     the colored dot carries the mode state. */
+  .mode-pill { display:inline-flex; align-items:center; gap:5px; font-size:11px; line-height:1.3; font-weight:700; padding:3px 10px; border-radius:999px; border:0; background:var(--panel); color:var(--ink); cursor:default; white-space:nowrap; }
+  .mode-pill:before { content:""; width:6px; height:6px; border-radius:50%; background:var(--neutral); flex:none; }
   .mode-pill[data-mode="auto"]:before { background:var(--good); }
   .mode-pill[data-mode="manual"]:before { background:var(--accent); }
   .mode-pill[data-mode="unknown"]:before { background:var(--wait); }
-  .mode-pill.toggleable { cursor:pointer; border-color:var(--accent); }
+  .mode-pill.toggleable { cursor:pointer; }
   .mode-pill.toggleable:hover { background:var(--cyan-bg); }
   .mode-pill.toggleable:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
   .mode-pill:disabled { opacity:.75; }
   .mode-status { font-size:11.5px; color:var(--muted); line-height:1.4; }
   .mode-status[data-tone="warn"] { color:var(--wait); }
   .cmd-row { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
-  .cmd-btn { min-height:34px; font-size:12px; font-weight:700; padding:5px 13px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--ink); cursor:pointer; }
-  .cmd-btn:disabled { opacity:.5; cursor:not-allowed; }
+  /* v1.2.0: family .hp button language — flat tinted pills, no border,
+     hover brightness + press scale, focus outline (shade/rollup cards). */
+  .cmd-btn { font-size:12px; font-weight:700; letter-spacing:.3px; padding:6px 14px; min-height:30px; border-radius:999px; border:0; background:color-mix(in srgb, var(--neutral) 10%, transparent); color:var(--neutral); cursor:pointer; font-family:inherit; transition:filter .12s, transform .08s; }
+  .cmd-btn:hover:not(:disabled) { filter:brightness(1.08); }
+  .cmd-btn:active:not(:disabled) { transform:scale(.96); }
+  .cmd-btn:disabled { opacity:.55; cursor:not-allowed; }
   .cmd-btn:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
-  .cmd-btn.cmd-start:not(:disabled) { border-color:var(--accent); color:var(--accent); }
+  .cmd-btn.cmd-start:not(:disabled) { background:color-mix(in srgb, var(--good) 16%, transparent); color:var(--good); }
   /* dark accent (#15638d) is too dim for button text on dark cards — use the
      same bright blue the dark dirty-pill uses. */
-  .shell[data-dark] .cmd-btn.cmd-start:not(:disabled) { border-color:#57b8e6; color:#7fd4f7; }
-  .cmd-btn.cmd-stop:not(:disabled) { border-color:var(--high-border); color:var(--high); }
-  .cmd-btn.armed { background:var(--wait-bg); border-color:var(--wait); color:var(--wait); animation:arm-pulse 1s ease-in-out infinite; }
+  .shell[data-dark] .cmd-btn.cmd-start:not(:disabled) { background:color-mix(in srgb, #57b8e6 16%, transparent); color:#7fd4f7; }
+  .cmd-btn.cmd-stop:not(:disabled) { background:color-mix(in srgb, var(--high) 14%, transparent); color:var(--high); }
+  .cmd-btn.armed { background:color-mix(in srgb, var(--wait) 18%, transparent); color:var(--wait); animation:arm-pulse 1s ease-in-out infinite; }
   @keyframes arm-pulse { 50% { box-shadow:0 0 0 4px color-mix(in srgb, var(--wait) 30%, transparent); } }
   .cmd-btn.busy { opacity:.6; cursor:progress; }
   .cmd-status { margin:5px 2px 0; font-size:11px; color:var(--muted); line-height:1.45; min-height:1em; }
+  .cmd-status:empty { display:none; margin:0; }
   .cmd-status[data-tone="warn"] { color:var(--wait); }
   .shell { position:relative; }
   .confirm-overlay { position:absolute; inset:0; z-index:20; display:grid; place-items:center; border-radius:16px; }
