@@ -419,8 +419,9 @@ export function tankCommands(config, tank, mode, states) {
     };
   };
   return {
-    refillOn: build("refill-on", "啟動補水", tank.refill_switch, true),
-    refillOff: build("refill-off", "停止補水", tank.refill_switch, false),
+    // v1.5.2 (design 006): short labels — painted over the builder defaults.
+    refillOn: build("refill-on", "啟動", tank.refill_switch, true),
+    refillOff: build("refill-off", "停止", tank.refill_switch, false),
     alarmOff: build("alarm-off", "解除警報", tank.alarm_switch, false),
   };
 }
