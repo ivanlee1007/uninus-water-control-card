@@ -26,6 +26,10 @@
 
 import { STYLE } from "./style.js";
 import {
+  MODE,
+  MODE_LABEL,
+  canOperate,
+  commandServiceCall,
   draftValueFor,
   fmtBadge,
   gaugeChipValue,
@@ -40,6 +44,9 @@ import {
   scaleText,
   summarizeZone,
   switchLabel,
+  modeToggleCall,
+  resolveMode,
+  tankCommands,
   thresholdSavePlan,
   thresholdView,
 } from "./model.js";
@@ -63,6 +70,11 @@ const DROP_SVG =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#08B4EE" d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>';
 
 const VERSION = typeof __CARD_VERSION__ !== "undefined" ? __CARD_VERSION__ : "dev";
+
+// Phase 3 timing contracts.
+const CMD_TIMEOUT_MS = 4000;   // observed-state confirmation window
+const ARM_MS = 5000;           // two-step arm window for refill START
+const POLL_MS = 100;
 
 // Gauge group descriptors — ported from the old card's threshold panel
 // (makeGauge/makeGroup/legendRow). Grips stay `div role="slider"`, never
@@ -115,6 +127,13 @@ export class UninusWaterControlCard extends HTMLElement {
     this._thrBusy = false;
     this._thrNotice = "";
     this._gaugeDrag = null;
+    // Phase 3 state (manual buttons + mode).
+    this._mode = null;          // resolved mode label cache for paint
+    this._modeFlight = null;    // {target} while the mode toggle is in flight
+    this._cmdFlights = new Map(); // tankId -> action (busy lock)
+    this._cmdNotice = new Map();  // tankId -> {text, tone}
+    this._armed = null;         // {tankId, action, timer} two-step arm
+    this._modeConfirm = null;   // dialog open state
   }
 
   setConfig(config) {
@@ -127,6 +146,11 @@ export class UninusWaterControlCard extends HTMLElement {
     this._thrBusy = false;
     this._thrNotice = "";
     this._gaugeDrag = null;
+    this._disarm();
+    this._modeFlight = null;
+    this._cmdFlights = new Map();
+    this._cmdNotice = new Map();
+    this._closeModeConfirm(false);
     this._build();
   }
 
@@ -169,6 +193,20 @@ export class UninusWaterControlCard extends HTMLElement {
     zoneHead.append(zoneTitle, pills);
     shell.append(zoneHead);
 
+    // Phase 3: mode pill row (button when auto_master is bound, static
+    // manual label when unbound) + honest confirmation dialog for the
+    // auto→manual switch (shade-card precedent: turn_off confirms first,
+    // turn_on is immediate).
+    const modeRow = element("div", "mode-row");
+    const modePill = element("button", "mode-pill");
+    modePill.type = "button";
+    const modeStatus = element("span", "mode-status");
+    modePill.addEventListener("click", () => this._onModePillClick());
+    modeRow.append(modePill, modeStatus);
+    shell.append(modeRow);
+    const confirm = this._buildModeConfirm();
+    shell.append(confirm.overlay);
+
     const notice = element("div", "notice");
     notice.hidden = true;
     shell.append(notice);
@@ -182,9 +220,125 @@ export class UninusWaterControlCard extends HTMLElement {
     const grid = element("div", "tanks");
     shell.append(grid);
 
-    this._refs = { zoneTitle, pillTanks, pillRefill, pillAlarm, pillShared, notice, meta, grid };
+    this._refs = {
+      zoneTitle, pillTanks, pillRefill, pillAlarm, pillShared, notice, meta, grid,
+      modePill, modeStatus, ...confirm,
+    };
     this._slots = this._config.tanks.map((tank) => this._newTank(tank, grid));
     this._update();
+  }
+
+  // Confirmation dialog for switching auto→manual. Ported from the
+  // shade-card overlay pattern (backdrop + dialog + scope note).
+  _buildModeConfirm() {
+    const overlay = element("div", "confirm-overlay");
+    overlay.hidden = true;
+    const backdrop = element("div", "confirm-backdrop");
+    const dialog = element("div", "confirm-dialog");
+    dialog.setAttribute("role", "alertdialog");
+    dialog.setAttribute("aria-modal", "true");
+    dialog.setAttribute("aria-label", "切換為手動模式確認");
+    const title = element("h3");
+    setText(title, "切換為手動模式？");
+    const body = element("p");
+    setText(
+      body,
+      "引擎將停止新的自動派工，共用告警需求凍結在當前狀態" +
+        "（既有告警輸出維持原狀，直到成員解除）。引擎先前啟動、尚未結束的補水" +
+        "仍受運轉上限保護；但切換後由卡片啟動的補水沒有運轉上限——請自行留意。",
+    );
+    const scope = element("p", "scope");
+    const cancel = element("button");
+    cancel.type = "button";
+    setText(cancel, "取消");
+    const ok = element("button", "confirm-manual");
+    ok.type = "button";
+    setText(ok, "確認切換");
+    const actions = element("div", "confirm-actions");
+    actions.append(cancel, ok);
+    dialog.append(title, body, scope, actions);
+    overlay.append(backdrop, dialog);
+    backdrop.addEventListener("click", () => this._closeModeConfirm(false));
+    cancel.addEventListener("click", () => this._closeModeConfirm(false));
+    ok.addEventListener("click", () => this._closeModeConfirm(true));
+    return { overlay, dialog, scope, okBtn: ok, cancelBtn: cancel };
+  }
+
+  _openModeConfirm() {
+    const entityId = this._config?.auto_master_switch;
+    if (!entityId) return;
+    setText(this._refs.scope, `自動模式開關：${entityId}`);
+    this._modeConfirm = true;
+    this._refs.overlay.hidden = false;
+    this._refs.okBtn?.focus?.();
+  }
+
+  _closeModeConfirm(commit) {
+    const was = this._modeConfirm;
+    this._modeConfirm = null;
+    if (this._refs?.overlay) this._refs.overlay.hidden = true;
+    if (was && commit) void this._runModeCall(MODE.MANUAL);
+    else if (was) this._refs.modePill?.focus?.();
+  }
+
+  // Mode toggle click: manual→auto is immediate; auto→manual opens the
+  // confirmation dialog; unknown mode cannot be toggled (undecidable).
+  _onModePillClick() {
+    if (this._modeFlight || this._modeConfirm) return;
+    if (this._mode === MODE.AUTO) this._openModeConfirm();
+    else if (this._mode === MODE.MANUAL) void this._runModeCall(MODE.AUTO);
+  }
+
+  async _runModeCall(target) {
+    const call = modeToggleCall(this._config, target);
+    if (!call) return;
+    const states = () => this._hass?.states ?? {};
+    const expected = target === MODE.AUTO ? "on" : "off";
+    if (typeof this._hass?.callService !== "function" || this._hass.connected === false) {
+      this._setModeStatus("無法連線 Home Assistant，未切換模式。", "warn");
+      return;
+    }
+    this._modeFlight = { target };
+    this._paintMode();
+    this._setModeStatus(target === MODE.AUTO ? "正在切換為自動模式…" : "正在切換為手動模式…");
+    try {
+      await this._hass.callService(call.domain, call.service, call.data);
+      const ok = await this._waitForObserved(call.data.entity_id, expected);
+      if (this._modeFlight?.target !== target) return; // superseded by config change
+      this._setModeStatus(
+        ok
+          ? target === MODE.AUTO ? "已切換為自動模式（讀回確認）。" : "已切換為手動模式（讀回確認）。"
+          : "已呼叫模式切換，但無法在期限內確認開關狀態，請核對。",
+        ok ? "" : "warn",
+      );
+    } catch {
+      if (this._modeFlight?.target !== target) return;
+      this._setModeStatus("模式切換失敗：服務呼叫發生錯誤，請核對開關狀態。", "warn");
+    } finally {
+      if (this._modeFlight?.target === target) this._modeFlight = null;
+      this._paintMode();
+      this._paintCommands(this._hass?.states ?? {});
+    }
+  }
+
+  _setModeStatus(text, tone = "") {
+    this._modeStatusText = { text, tone };
+    if (this._refs?.modeStatus) {
+      setText(this._refs.modeStatus, text);
+      if (tone) this._refs.modeStatus.dataset.tone = tone;
+      else delete this._refs.modeStatus.dataset.tone;
+    }
+  }
+
+  // Poll observed states until entityId reads `expected` (or timeout).
+  async _waitForObserved(entityId, expected) {
+    const deadline = Date.now() + CMD_TIMEOUT_MS;
+    while (Date.now() < deadline) {
+      const state = this._hass?.states?.[entityId]?.state;
+      if (state === expected) return true;
+      await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+    }
+    return this._hass?.states?.[entityId]?.state === expected;
   }
 
   _buildThresholds() {
@@ -375,11 +529,38 @@ export class UninusWaterControlCard extends HTMLElement {
 
     const switchLines = element("p", "switch-lines");
     host.append(switchLines);
+
+    // Phase 3: manual command row (per-tank switches; MODE is per-card).
+    // Buttons are always built for bound switches; paint decides enabled /
+    // hidden / armed state. START (refill-on) is two-step confirm: the card
+    // has no engine max-runtime protection for runs it starts itself.
+    const cmds = element("div", "cmd-row");
+    const status = element("p", "cmd-status");
+    status.setAttribute("role", "status");
+    status.setAttribute("aria-live", "polite");
+    const mkBtn = (key, label, cls) => {
+      const btn = element("button", `cmd-btn ${cls}`);
+      btn.type = "button";
+      btn.dataset.cmd = key;
+      btn.hidden = true;
+      btn.textContent = label;
+      btn.addEventListener("click", () => this._onCommandClick(tank.id, key));
+      cmds.append(btn);
+      return btn;
+    };
+    const buttons = {
+      refillOn: mkBtn("refill-on", tank.refill_switch ? "啟動補水" : "啟動補水", "cmd-start"),
+      refillOff: mkBtn("refill-off", "停止補水", "cmd-stop"),
+      alarmOff: mkBtn("alarm-off", "解除警報", "cmd-stop"),
+    };
+    cmds.hidden = true;
+    host.append(cmds, status);
     grid.append(host);
 
     return {
       host, title, note, pillRun, pillAlarm,
       vessel, water, markers, value, unit, relation, switchLines,
+      cmds, buttons, status, tank,
     };
   }
 
@@ -410,6 +591,149 @@ export class UninusWaterControlCard extends HTMLElement {
     setText(refs.meta, this._metaText(summary));
     views.forEach((view, index) => this._paintTank(this._slots[index], view));
     this._paintThresholds();
+    this._paintMode(states);
+    this._paintCommands(states);
+  }
+
+  // ---- Phase 3: mode pill + manual command paint ---------------------------
+
+  _serviceReady() {
+    return typeof this._hass?.callService === "function" && this._hass.connected !== false;
+  }
+
+  _paintMode(states = this._hass?.states ?? {}) {
+    const refs = this._refs;
+    if (!refs) return;
+    const mode = resolveMode(this._config, states);
+    this._mode = mode;
+    const bound = Boolean(this._config.auto_master_switch);
+    const pill = refs.modePill;
+    setText(pill, this._modeFlight
+      ? (this._modeFlight.target === MODE.AUTO ? "切換為自動模式…" : "切換為手動模式…")
+      : MODE_LABEL[mode]);
+    pill.dataset.mode = mode;
+    pill.hidden = false;
+    const toggleable = bound && mode !== MODE.UNKNOWN && !this._modeFlight && this._serviceReady();
+    pill.disabled = !toggleable;
+    pill.classList.toggle("toggleable", toggleable);
+    pill.setAttribute("aria-label", bound
+      ? `目前${MODE_LABEL[mode]}；點擊切換${mode === MODE.AUTO ? "為手動模式" : "為自動模式"}`
+      : "未綁定自動模式開關，卡片為純手動模式");
+    // Honesty: a stale "已切換為手動模式" status must never sit next to a
+    // 模式未知 pill — when the mode is undecidable, say so (unless a toggle
+    // is in flight, whose own status is the live feedback).
+    const UNKNOWN_MSG = "自動模式開關無法讀取，無法判定模式。";
+    if (mode === MODE.UNKNOWN && !this._modeFlight) {
+      this._setModeStatus(UNKNOWN_MSG, "warn");
+    } else if (mode !== MODE.UNKNOWN && this._modeStatusText?.text === UNKNOWN_MSG) {
+      // The switch became readable again — the unknown warning is stale.
+      this._setModeStatus("");
+    } else if (!this._modeStatusText) {
+      setText(refs.modeStatus, bound ? "" : "未綁定自動模式開關：純手動卡片。");
+    }
+  }
+
+  _paintCommands(states) {
+    const mode = this._mode;
+    const ready = this._serviceReady();
+    for (const slot of this._slots) {
+      const cmds = tankCommands(this._config, slot.tank, mode, states);
+      const flight = this._cmdFlights.get(slot.tank.id);
+      const notice = this._cmdNotice.get(slot.tank.id);
+      const anyBound = Boolean(cmds.refillOn || cmds.refillOff || cmds.alarmOff);
+      slot.cmds.hidden = !anyBound;
+      if (!anyBound) { setText(slot.status, ""); continue; }
+      const paintOne = (key, cmd) => {
+        const btn = slot.buttons[key];
+        if (!cmd) { btn.hidden = true; return; }
+        btn.hidden = false;
+        const busy = flight === cmd.action;
+        const armed = this._armed?.tankId === slot.tank.id && this._armed?.action === cmd.action;
+        btn.disabled = !cmd.enabled || flight !== undefined;
+        btn.classList.toggle("armed", Boolean(armed));
+        btn.classList.toggle("busy", busy);
+        setText(btn, armed ? "再按一次確認啟動" : cmd.label);
+        btn.title = !cmd.enabled
+          ? (mode === MODE.AUTO ? "自動模式下由引擎控制，手動按鈕停用"
+            : mode === MODE.UNKNOWN ? "模式未知：無法證明引擎未在驅動"
+            : "開關狀態無法讀取")
+          : busy ? "指令已送出，等待開關狀態確認…"
+          : armed ? "手動啟動的補水沒有引擎運轉上限，再按一次確認"
+          : cmd.confirm ? "按兩下確認啟動（手動啟動無運轉上限保護）"
+          : cmd.label;
+      };
+      paintOne("refillOn", cmds.refillOn);
+      paintOne("refillOff", cmds.refillOff);
+      paintOne("alarmOff", cmds.alarmOff);
+      if (flight) {
+        setText(slot.status, flight === "refill-on" ? "正在啟動補水…"
+          : flight === "refill-off" ? "正在停止補水…" : "正在解除警報…");
+        delete slot.status.dataset.tone;
+      } else if (notice) {
+        setText(slot.status, notice.text);
+        if (notice.tone) slot.status.dataset.tone = notice.tone;
+        else delete slot.status.dataset.tone;
+      } else {
+        setText(slot.status, "");
+        delete slot.status.dataset.tone;
+      }
+    }
+  }
+
+  // ---- Phase 3: command handlers -------------------------------------------
+
+  _onCommandClick(tankId, action) {
+    if (this._cmdFlights.has(tankId)) return; // busy lock (per tank)
+    const slot = this._slots.find((s) => s.tank.id === tankId);
+    if (!slot) return;
+    const states = this._hass?.states ?? {};
+    const cmds = tankCommands(this._config, slot.tank, this._mode, states);
+    const cmd = cmds[action === "refill-on" ? "refillOn" : action === "refill-off" ? "refillOff" : "alarmOff"];
+    if (!cmd || !cmd.enabled) return;
+    if (cmd.confirm && this._armed?.tankId !== tankId) {
+      // Two-step arm: first click only arms (no write).
+      this._disarm();
+      const timer = setTimeout(() => { this._disarm(); this._paintCommands(states); }, ARM_MS);
+      this._armed = { tankId, action, timer };
+      this._cmdNotice.set(tankId, { text: "再按一次確認啟動補水。", tone: "warn" });
+      this._paintCommands(states);
+      return;
+    }
+    this._disarm();
+    void this._runCommand(slot, cmd);
+  }
+
+  _disarm() {
+    if (this._armed?.timer) clearTimeout(this._armed.timer);
+    this._armed = null;
+  }
+
+  async _runCommand(slot, cmd) {
+    const call = commandServiceCall(cmd);
+    if (!call) return;
+    if (typeof this._hass?.callService !== "function" || this._hass.connected === false) {
+      this._cmdNotice.set(slot.tank.id, { text: "無法連線 Home Assistant，未送出指令。", tone: "warn" });
+      this._paintCommands(this._hass?.states ?? {});
+      return;
+    }
+    this._cmdFlights.set(slot.tank.id, cmd.action);
+    this._cmdNotice.delete(slot.tank.id);
+    this._paintCommands(this._hass?.states ?? {});
+    const expected = cmd.action === "refill-on" ? "on" : "off";
+    try {
+      await this._hass.callService(call.domain, call.service, call.data);
+      const ok = await this._waitForObserved(cmd.entityId, expected);
+      this._cmdNotice.set(slot.tank.id, ok
+        ? { text: cmd.action === "refill-on" ? "補水已啟動（開關觀測為開）。"
+          : cmd.action === "refill-off" ? "補水已停止（開關觀測為關）。"
+          : "警報已解除（開關觀測為關）。", tone: "" }
+        : { text: "已呼叫服務，但無法在期限內確認開關狀態，請核對。", tone: "warn" });
+    } catch {
+      this._cmdNotice.set(slot.tank.id, { text: "指令失敗：服務呼叫發生錯誤，請核對開關狀態。", tone: "warn" });
+    } finally {
+      this._cmdFlights.delete(slot.tank.id);
+      this._paintCommands(this._hass?.states ?? {});
+    }
   }
 
   _updateNotice() {

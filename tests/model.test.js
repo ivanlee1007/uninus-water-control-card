@@ -10,6 +10,9 @@ import {
   GAUGE_STEP_M, gaugeMaxFor, gaugeOnGrid, gaugeQuantize, gaugePct,
   gaugeChipValue, thresholdService, thresholdView, draftValueFor,
   gaugeDisplayValue, thresholdChanges, thresholdSavePlan, readbackTolerance,
+  // Phase 3 — mode + manual commands
+  MODE, MODE_LABEL, resolveMode, canOperate, tankCommands, commandServiceCall,
+  modeToggleCall,
 } from "../src/model.js";
 
 const states = {
@@ -399,3 +402,106 @@ test("zone summary: counts + shared alarm + threshold echoes", () => {
   assert.equal(summary.alarmLow, 0.4);
   assert.equal(summary.alarmHigh, null);
 });
+
+// ---- Phase 3: mode resolution + manual commands ----------------------------
+const modeStates = {
+  ...thrStates,
+  "switch.demo_auto_master": { state: "off", attributes: {} },
+};
+
+test("resolveMode: unbound = manual-only; observed on/off decide; unreadable = unknown", () => {
+  const { config: unbound } = normalizeCardConfig(thrConfig({ tanks: [{ name: "甲", level: "sensor.t1" }] }));
+  assert.equal(resolveMode(unbound, modeStates), MODE.MANUAL); // no binding → manual-only card
+  const { config: bound } = normalizeCardConfig(thrConfig({
+    tanks: [{ name: "甲", level: "sensor.t1" }],
+    auto_master_switch: "switch.demo_auto_master",
+  }));
+  assert.equal(resolveMode(bound, { ...modeStates, "switch.demo_auto_master": { state: "off" } }), MODE.MANUAL);
+  assert.equal(resolveMode(bound, { ...modeStates, "switch.demo_auto_master": { state: "on" } }), MODE.AUTO);
+  assert.equal(resolveMode(bound, { ...modeStates, "switch.demo_auto_master": { state: "unavailable" } }), MODE.UNKNOWN);
+  assert.equal(resolveMode(bound, thrStates), MODE.UNKNOWN); // entity missing
+  assert.equal(resolveMode(bound, {}), MODE.UNKNOWN);
+});
+
+test("canOperate: only a PROVEN manual mode allows card operation", () => {
+  assert.equal(canOperate(MODE.MANUAL), true);
+  assert.equal(canOperate(MODE.AUTO), false);   // never fight the engine
+  assert.equal(canOperate(MODE.UNKNOWN), false); // undecidable → conservative
+});
+
+test("config: auto_master_switch validated like other switch bindings", () => {
+  const { config, errors } = normalizeCardConfig(thrConfig({
+    tanks: [{ name: "甲", level: "sensor.t1" }],
+    auto_master_switch: "sensor.not_numeric",
+  }));
+  assert.equal(config.auto_master_switch, null);
+  assert.ok(errors.some((e) => e.includes("自動模式開關")));
+  const ok = normalizeCardConfig(thrConfig({
+    tanks: [{ name: "甲", level: "sensor.t1" }],
+    auto_master_switch: "input_boolean.demo_master",
+  }));
+  assert.equal(ok.config.auto_master_switch, "input_boolean.demo_master");
+  assert.deepEqual(ok.errors, []);
+});
+
+test("tankCommands: buttons per bound switch; gating = manual + readable", () => {
+  const { config: bound } = normalizeCardConfig(thrConfig({
+    tanks: [{ name: "甲", level: "sensor.t1", refill_switch: "switch.r1", alarm_switch: "switch.a1" }],
+    auto_master_switch: "switch.demo_auto_master",
+  }));
+  const manualStates = { ...modeStates, "switch.demo_auto_master": { state: "off" } };
+  const cmds = tankCommands(bound, bound.tanks[0], MODE.MANUAL, manualStates);
+  assert.equal(cmds.refillOn.label, "啟動補水");
+  assert.equal(cmds.refillOn.confirm, true);   // two-step (no engine cap for card-started runs)
+  assert.equal(cmds.refillOff.confirm, false); // safety actions immediate
+  assert.equal(cmds.alarmOff.confirm, false);
+  assert.ok(cmds.refillOn.enabled && cmds.refillOff.enabled && cmds.alarmOff.enabled);
+  // AUTO mode → model-level permission off (card also ANDs its own readiness)
+  const autoCmds = tankCommands(bound, bound.tanks[0], MODE.AUTO, manualStates);
+  assert.ok(!autoCmds.refillOn.enabled && !autoCmds.refillOff.enabled && !autoCmds.alarmOff.enabled);
+  // unknown mode → conservative disable
+  const unkCmds = tankCommands(bound, bound.tanks[0], MODE.UNKNOWN, manualStates);
+  assert.ok(!unkCmds.refillOn.enabled);
+  // bound-but-unreadable switch → disabled (honest unknown)
+  const unread = tankCommands(bound, bound.tanks[0], MODE.MANUAL,
+    { ...manualStates, "switch.r1": { state: "unavailable" } });
+  assert.equal(unread.refillOn.enabled, false);
+  assert.equal(unread.refillOff.enabled, false);
+  // unbound switch → no button at all
+  const { config: noSwitch } = normalizeCardConfig(thrConfig({
+    tanks: [{ name: "甲", level: "sensor.t1" }],
+  }));
+  const bare = tankCommands(noSwitch, noSwitch.tanks[0], MODE.MANUAL, manualStates);
+  assert.equal(bare.refillOn, null);
+  assert.equal(bare.refillOff, null);
+  assert.equal(bare.alarmOff, null);
+});
+
+test("commandServiceCall: action → switch service mapping", () => {
+  const call = commandServiceCall({ action: "refill-on", domain: "switch", entityId: "switch.r1" });
+  assert.deepEqual(call, { domain: "switch", service: "turn_on", data: { entity_id: "switch.r1" } });
+  assert.equal(commandServiceCall({ action: "refill-off", domain: "switch", entityId: "switch.r1" }).service, "turn_off");
+  assert.equal(commandServiceCall({ action: "alarm-off", domain: "switch", entityId: "switch.a1" }).service, "turn_off");
+  assert.equal(commandServiceCall(null), null);
+  assert.equal(commandServiceCall({ action: "bogus", domain: "switch", entityId: "switch.r1" }), null);
+});
+
+test("modeToggleCall: writes auto_master toward the target mode; null when unbound", () => {
+  const { config: bound } = normalizeCardConfig(thrConfig({
+    tanks: [{ name: "甲", level: "sensor.t1" }],
+    auto_master_switch: "switch.demo_auto_master",
+  }));
+  assert.deepEqual(modeToggleCall(bound, MODE.AUTO),
+    { domain: "switch", service: "turn_on", data: { entity_id: "switch.demo_auto_master" } });
+  assert.deepEqual(modeToggleCall(bound, MODE.MANUAL),
+    { domain: "switch", service: "turn_off", data: { entity_id: "switch.demo_auto_master" } });
+  const { config: unbound } = normalizeCardConfig(thrConfig({ tanks: [{ name: "甲", level: "sensor.t1" }] }));
+  assert.equal(modeToggleCall(unbound, MODE.AUTO), null);
+});
+
+test("MODE_LABEL: zh-Hant labels for all three modes", () => {
+  assert.equal(MODE_LABEL[MODE.AUTO], "自動模式");
+  assert.equal(MODE_LABEL[MODE.MANUAL], "手動模式");
+  assert.equal(MODE_LABEL[MODE.UNKNOWN], "模式未知");
+});
+

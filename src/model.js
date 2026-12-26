@@ -80,6 +80,7 @@ export function normalizeCardConfig(raw) {
     zone_name: ZONE_DEFAULT_NAME,
     thresholds: {},
     shared_alarm_switch: null,
+    auto_master_switch: null,
     tanks: [],
   };
   const src = raw && typeof raw === "object" ? raw : {};
@@ -111,6 +112,16 @@ export function normalizeCardConfig(raw) {
     const problem = entityProblem(sas, SWITCH_DOMAINS, "共用告警開關");
     if (problem) errors.push(problem);
     else config.shared_alarm_switch = sas;
+  }
+
+  // Phase 3: the rule group's auto_master switch (frozen decision #5 — one
+  // mode per card, mapped to the group's auto_master). Optional: unbound =
+  // the card operates manual-only.
+  const ams = src.auto_master_switch;
+  if (ams !== undefined && ams !== null && ams !== "") {
+    const problem = entityProblem(ams, SWITCH_DOMAINS, "自動模式開關（auto_master）");
+    if (problem) errors.push(problem);
+    else config.auto_master_switch = ams;
   }
 
   const tanks = Array.isArray(src.tanks) ? src.tanks : [];
@@ -266,6 +277,103 @@ export function summarizeZone(config, tankViews, states) {
     alarmLow: readNumber(states, config.thresholds.alarm_low),
     alarmHigh: readNumber(states, config.thresholds.alarm_high),
   };
+}
+
+// ---- Phase 3: manual buttons + auto/manual mode ---------------------------
+//
+// Mode is derived from the OBSERVED auto_master switch state (frozen
+// decision #5: one mode per card). Unbound = manual-only card (the engine-
+// absent degradation principle). Unknown/unavailable = a third state: the
+// card cannot prove the engine is not driving, so manual buttons stay
+// disabled (conservative — never fight an engine we cannot read).
+//
+// Operation gating (source-verified against the engine):
+// - the engine's max-runtime cutoff sweep is NOT gated by auto_master, so
+//   runs the ENGINE started keep their runtime cap even in manual mode;
+// - runs the CARD starts manually have no engine cap → refill START needs
+//   two-step confirmation (open point (d) ruling); STOP / alarm-silence are
+//   safety actions and always execute immediately;
+// - switching to manual freezes new dispatches and shared-demand aggregates
+//   (freeze: no state change, no calls; existing alarm outputs stay).
+
+export const MODE = Object.freeze({ AUTO: "auto", MANUAL: "manual", UNKNOWN: "unknown" });
+
+export const MODE_LABEL = Object.freeze({
+  [MODE.AUTO]: "自動模式",
+  [MODE.MANUAL]: "手動模式",
+  [MODE.UNKNOWN]: "模式未知",
+});
+
+// Pure mode resolution from observed states.
+export function resolveMode(config, states) {
+  const entityId = config?.auto_master_switch;
+  if (!entityId) return MODE.MANUAL; // unbound → manual-only card
+  const raw = readSwitch(states, entityId);
+  if (raw === "on") return MODE.AUTO;
+  if (raw === "off") return MODE.MANUAL;
+  return MODE.UNKNOWN;
+}
+
+// Can the card operate switches right now? Only a PROVEN manual mode allows
+// it: auto = the engine drives (never fight it); unknown = undecidable.
+export function canOperate(mode) {
+  return mode === MODE.MANUAL;
+}
+
+// Per-tank manual command view model (buttons are per-tank because switches
+// are per-tank; the MODE is per-card).
+// action: "refill-on" | "refill-off" | "alarm-off"
+// confirm: true = two-step (start); false = immediate (safety actions).
+// `enabled` here means MODE-level permission (proven manual + readable
+// switch). The card ANDs it with its own hass capability check
+// (callService present / connected) when painting buttons.
+export function tankCommands(config, tank, mode, states) {
+  const operable = canOperate(mode);
+  const build = (action, label, entityId, confirm) => {
+    if (!entityId) return null;
+    const domain = String(entityId).split(".")[0];
+    if (!SWITCH_DOMAINS.has(domain)) return null;
+    return {
+      action,
+      label,
+      entityId,
+      domain,
+      confirm,
+      // Gating: never operable outside a proven manual mode; a bound-but-
+      // unreadable switch keeps its button visible but disabled (honest
+      // unknown, same rule as the gauges).
+      enabled: operable && readSwitch(states, entityId) !== "unknown",
+    };
+  };
+  return {
+    refillOn: build("refill-on", "啟動補水", tank.refill_switch, true),
+    refillOff: build("refill-off", "停止補水", tank.refill_switch, false),
+    alarmOff: build("alarm-off", "解除警報", tank.alarm_switch, false),
+  };
+}
+
+// The service call a command maps to (pure — the card performs it).
+export function commandServiceCall(command) {
+  if (!command) return null;
+  const service =
+    command.action === "refill-on" ? "turn_on"
+      : command.action === "refill-off" ? "turn_off"
+      : command.action === "alarm-off" ? "turn_off"
+      : null;
+  if (!service) return null;
+  return { domain: command.domain, service, data: { entity_id: command.entityId } };
+}
+
+// Mode-toggle write target (frozen decision #5: the toggle writes the
+// group's auto_master switch). null when unbound — the pill then renders
+// static (manual-only) instead of clickable.
+export function modeToggleCall(config, targetMode) {
+  const entityId = config?.auto_master_switch;
+  if (!entityId) return null;
+  const domain = String(entityId).split(".")[0];
+  if (!SWITCH_DOMAINS.has(domain)) return null;
+  const service = targetMode === MODE.AUTO ? "turn_on" : "turn_off";
+  return { domain, service, data: { entity_id: entityId } };
 }
 
 // ---- Phase 2: threshold gauges (zone-level, entity-backed) ----------------

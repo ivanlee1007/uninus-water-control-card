@@ -19,6 +19,7 @@ const bundle = await readFile(new URL("../uninus-water-control-card.js", import.
 
 const CONFIG = {
   zone_name: "示範區",
+  auto_master_switch: "switch.demo_auto_master",
   thresholds: {
     refill_low: "input_number.demo_refill_low",
     refill_high: "input_number.demo_refill_high",
@@ -66,6 +67,7 @@ const STATES = {
   "switch.demo_tank1_alarm": { state: "on", attributes: {} },
   "switch.demo_tank2_refill": { state: "off", attributes: {} },
   "switch.demo_shared_alarm": { state: "off", attributes: {} },
+  "switch.demo_auto_master": { state: "off", attributes: {} },
 };
 
 const html = `<!doctype html>
@@ -102,7 +104,10 @@ ${bundle}
       return new Promise((resolve) => setTimeout(() => {
         const id = data?.entity_id;
         if (id && states[id]) {
-          states[id] = { ...states[id], state: String(data.value) };
+          let next = String(data.value);
+          if (service === "turn_on") next = "on";
+          else if (service === "turn_off") next = "off";
+          states[id] = { ...states[id], state: next };
         }
         resolve();
       }, 150));
@@ -112,6 +117,15 @@ ${bundle}
   el.hass = hass;
   if (params.has("open")) {
     el.shadowRoot.querySelector("details.zone-thresholds").open = true;
+  }
+  // ?auto=1 boots in AUTO mode; ?dialog=1 then opens the auto→manual
+  // confirmation dialog (visual check only).
+  if (params.has("auto")) {
+    states["switch.demo_auto_master"] = { state: "on", attributes: {} };
+    el.hass = { ...hass, states };
+  }
+  if (params.has("dialog")) {
+    setTimeout(() => el.shadowRoot.querySelector(".mode-pill")?.click(), 100);
   }
 })();
 </script>

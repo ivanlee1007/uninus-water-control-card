@@ -95,6 +95,45 @@ export const STYLE = `
   .relation[data-tone="limit"] { color:var(--low); }
   .relation[data-tone="unknown"] { color:var(--wait); }
   .switch-lines { margin-top:2px; font-size:11.5px; color:var(--muted); line-height:1.7; overflow-wrap:anywhere; }
+  /* ---- Phase 3: mode pill + per-tank manual commands + confirm dialog ---- */
+  .mode-row { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:8px 2px 0; }
+  .mode-pill { display:inline-flex; align-items:center; gap:6px; min-height:32px; padding:4px 14px; border-radius:999px; border:1px solid var(--line); background:var(--panel); color:var(--ink); font-size:12.5px; font-weight:750; cursor:default; }
+  .mode-pill:before { content:""; width:8px; height:8px; border-radius:50%; background:var(--neutral); flex:none; }
+  .mode-pill[data-mode="auto"]:before { background:var(--good); }
+  .mode-pill[data-mode="manual"]:before { background:var(--accent); }
+  .mode-pill[data-mode="unknown"]:before { background:var(--wait); }
+  .mode-pill.toggleable { cursor:pointer; border-color:var(--accent); }
+  .mode-pill.toggleable:hover { background:var(--cyan-bg); }
+  .mode-pill.toggleable:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .mode-pill:disabled { opacity:.75; }
+  .mode-status { font-size:11.5px; color:var(--muted); line-height:1.4; }
+  .mode-status[data-tone="warn"] { color:var(--wait); }
+  .cmd-row { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
+  .cmd-btn { min-height:34px; font-size:12px; font-weight:700; padding:5px 13px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--ink); cursor:pointer; }
+  .cmd-btn:disabled { opacity:.5; cursor:not-allowed; }
+  .cmd-btn:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .cmd-btn.cmd-start:not(:disabled) { border-color:var(--accent); color:var(--accent); }
+  /* dark accent (#15638d) is too dim for button text on dark cards — use the
+     same bright blue the dark dirty-pill uses. */
+  .shell[data-dark] .cmd-btn.cmd-start:not(:disabled) { border-color:#57b8e6; color:#7fd4f7; }
+  .cmd-btn.cmd-stop:not(:disabled) { border-color:var(--high-border); color:var(--high); }
+  .cmd-btn.armed { background:var(--wait-bg); border-color:var(--wait); color:var(--wait); animation:arm-pulse 1s ease-in-out infinite; }
+  @keyframes arm-pulse { 50% { box-shadow:0 0 0 4px color-mix(in srgb, var(--wait) 30%, transparent); } }
+  .cmd-btn.busy { opacity:.6; cursor:progress; }
+  .cmd-status { margin:5px 2px 0; font-size:11px; color:var(--muted); line-height:1.45; min-height:1em; }
+  .cmd-status[data-tone="warn"] { color:var(--wait); }
+  .shell { position:relative; }
+  .confirm-overlay { position:absolute; inset:0; z-index:20; display:grid; place-items:center; border-radius:16px; }
+  .confirm-backdrop { position:absolute; inset:0; background:color-mix(in srgb, var(--ink) 45%, transparent); border-radius:16px; }
+  .confirm-dialog { position:relative; z-index:1; width:min(340px, 88%); padding:14px; border-radius:12px; background:var(--card); border:1px solid var(--panel-line); box-shadow:0 10px 34px rgba(0,0,0,.32); }
+  .confirm-dialog h3 { margin:0 0 6px; font-size:14px; color:var(--ink); }
+  .confirm-dialog p { margin:0 0 10px; font-size:12px; color:var(--muted); line-height:1.6; }
+  .confirm-dialog .scope { font-size:11px; font-weight:700; color:var(--wait); background:color-mix(in srgb, var(--wait) 12%, transparent); border-radius:7px; padding:5px 8px; }
+  .confirm-actions { display:flex; gap:8px; justify-content:flex-end; }
+  .confirm-actions button { min-height:32px; font-size:12px; font-weight:700; padding:5px 13px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--ink); cursor:pointer; }
+  .confirm-actions button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .confirm-actions .confirm-manual { background:var(--wait); border-color:var(--wait); color:#fff; }
+  @media (prefers-reduced-motion:reduce) { .cmd-btn.armed { animation:none; } }
   /* ---- Threshold gauges (Phase 2, port of the old card's approved gauge
      component). Grips are div role=slider, never buttons; chips scale while
      dragging (.gchip.live). The old card referenced an undefined
