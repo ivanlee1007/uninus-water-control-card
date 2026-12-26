@@ -83,9 +83,11 @@ export const STYLE = `
      padding-top keeps the rim (protrudes 6.5px above the vessel box) clear
      of multi-line note text on the tallest card in a row. */
   /* v1.5.0 (design 006): tank = vessel column + info column. */
-  .tank-body { display:flex; gap:14px; align-items:flex-start; margin-top:10px; }
+  /* v1.5.5: vessel column stretches to the info column's full height so the
+     tube's top/bottom always align with the right-side stack. */
+  .tank-body { display:flex; gap:14px; align-items:stretch; margin-top:10px; }
   .tank-info { flex:1; min-width:0; display:flex; flex-direction:column; gap:9px; }
-  .vessel-col { flex:none; padding-top:2px; }
+  .vessel-col { flex:none; padding-top:2px; display:flex; flex-direction:column; min-height:190px; }
   button.reading {
     flex:1; display:block; min-width:0; text-align:start; padding:0; border:0; border-radius:5px;
     background:transparent; cursor:pointer; font-size:30px; font-weight:700; letter-spacing:-.02em; line-height:1.05;
@@ -234,7 +236,7 @@ export const STYLE = `
      rings) < sheen reflection < rim < pour stream < threshold markers. The
      .ripple class keeps its name and animation contract. */
   .vessel { --level:0%;
-    position:relative; display:block; width:58px; height:190px; flex:none;
+    position:relative; display:block; width:58px; flex:1; min-height:0;
     border:1px solid #CFD8E3; border-radius:12px;
     background:linear-gradient(180deg,#EEF3F8,#E2E9F1);
     box-shadow:inset 0 2px 10px rgba(35,48,68,.16); }
@@ -358,7 +360,8 @@ export const STYLE = `
     .chips { gap:4px; font-size:9.5px; }
     .chip, .sw { padding:1px 5px; }
     .cmd-row { gap:4px; }
-    .vessel { width:46px; height:150px; }
+    .vessel-col { min-height:150px; }
+    .vessel { width:46px; }
     .ripple { top:-5px; height:10px; }
     .vortex { width:32px; height:9px; margin:-4.5px 0 0 -16px; }
     .sr { width:8px; height:3px; margin:-1.5px 0 0 -4px; }
