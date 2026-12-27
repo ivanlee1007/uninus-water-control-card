@@ -844,7 +844,12 @@ export class UninusWaterControlCard extends HTMLElement {
       const cmds = tankCommands(this._config, slot.tank, mode, states);
       const flight = this._cmdFlights.get(slot.tank.id);
       const notice = this._cmdNotice.get(slot.tank.id);
-      const anyBound = Boolean(cmds.refillOn || cmds.refillOff || cmds.alarmOff);
+      // v1.6.1: the clear-alarm button only exists while its alarm switch is
+      // actually ON — an idle binding must not show a dead button.
+      const alarmOn = slot.tank.alarm_switch
+        ? states[slot.tank.alarm_switch]?.state === "on" : false;
+      const alarmCmd = alarmOn ? cmds.alarmOff : null;
+      const anyBound = Boolean(cmds.refillOn || cmds.refillOff || alarmCmd);
       slot.cmds.hidden = !anyBound;
       if (!anyBound) { setText(slot.status, ""); continue; }
       const paintOne = (key, cmd) => {
@@ -868,7 +873,7 @@ export class UninusWaterControlCard extends HTMLElement {
       };
       paintOne("refillOn", cmds.refillOn);
       paintOne("refillOff", cmds.refillOff);
-      paintOne("alarmOff", cmds.alarmOff);
+      paintOne("alarmOff", alarmCmd);
       if (flight) {
         setText(slot.status, flight === "refill-on" ? "正在啟動補水…"
           : flight === "refill-off" ? "正在停止補水…" : "正在解除警報…");
